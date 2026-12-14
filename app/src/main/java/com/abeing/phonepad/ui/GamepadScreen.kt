@@ -69,8 +69,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // Xbox 经典配色
-private val XboxGreen = Color(0xFF107C10)
-private val XboxGreenLite = Color(0xFF6DBE24)
+internal val XboxGreen = Color(0xFF107C10)
+internal val XboxGreenLite = Color(0xFF6DBE24)
 private val BtnA = Color(0xFF5CBA2F)
 private val BtnB = Color(0xFFE0392E)
 private val BtnX = Color(0xFF2E7BC4)
@@ -79,7 +79,10 @@ private val ShellDark = Color(0xFF1C1F22)
 private val ShellLite = Color(0xFF3A3F44)
 
 @Composable
-fun GamepadScreen(controller: BluetoothHidController) {
+fun GamepadScreen(
+    controller: BluetoothHidController,
+    onOpenTouchpad: () -> Unit = {},
+) {
     val context = LocalContext.current
     val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
     var state by remember { mutableStateOf(GamepadState()) }
@@ -211,6 +214,8 @@ fun GamepadScreen(controller: BluetoothHidController) {
                         Spacer(modifier = Modifier.width(8.dp))
                         HapticToggle(enabled = haptic.enabled, onToggle = { haptic.toggle() })
                         Spacer(modifier = Modifier.width(8.dp))
+                        ModeButton(label = "触控板", onClick = onOpenTouchpad)
+                        Spacer(modifier = Modifier.width(8.dp))
                         ModeButton(label = "全屏", onClick = { toggleFullscreen() })
                     }
                 }
@@ -330,9 +335,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** 模式按钮：全屏 / 退出全屏，深灰描边药丸。 */
+/** 模式按钮：全屏 / 退出全屏 / 触控板，深灰描边药丸。 */
 @Composable
-private fun ModeButton(label: String, onClick: () -> Unit) {
+internal fun ModeButton(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
@@ -355,7 +360,7 @@ private fun ModeButton(label: String, onClick: () -> Unit) {
 
 /** 震动开关：Xbox 绿药丸，开=实心发光，关=描边暗色。 */
 @Composable
-private fun HapticToggle(enabled: Boolean, onToggle: () -> Unit) {
+internal fun HapticToggle(enabled: Boolean, onToggle: () -> Unit) {
     val accent = if (enabled) XboxGreenLite else Color(0xFF8A9490)
     Box(
         modifier = Modifier
@@ -378,7 +383,7 @@ private fun HapticToggle(enabled: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun StatusBanner(text: String, connected: Boolean, modifier: Modifier = Modifier) {
+internal fun StatusBanner(text: String, connected: Boolean, modifier: Modifier = Modifier) {
     val accent = if (connected) XboxGreenLite else Color(0xFFE0B24A)
     Box(
         modifier = modifier

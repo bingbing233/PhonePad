@@ -26,6 +26,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+/** HID 设备形态：手柄 / 触控板（鼠标）。切换时注销当前注册并以新描述符重注册。 */
+enum class HidMode { GAMEPAD, TOUCHPAD }
 
 /** HID 连接状态，UI 据此展示不同的提示。 */
 sealed interface HidStatus {
@@ -69,6 +73,64 @@ class BluetoothHidController(private val context: Context) {
     // registerApp 请求是否已发出（含等待回调期间），用于防止重复注册。
     @Volatile
     private var registrationPending = false
+
+    // 当前设备形态。注册时以该值为准选择描述符与 SDP 信息。
+    private val _mode = MutableStateFlow(HidMode.GAMEPAD)
+    val mode: StateFlow<HidMode> = _mode.asStateFlow()
+
+    // 模式切换：注销完成后（onAppStatusChanged registered=false）以此标志触发重注册。
+    @Volatile
+    private var switchPending = false
+
+    // ---- 触控板（鼠标）输入累积 ----
+    private val mouseLock = Any()
+    private var mouseLeft = false
+    private var mouseRight = false
+    private var mousePendingDx = 0f
+    private var mousePendingDy = 0f
+    private var mousePendingWheel = 0f
+
+    /** 触控板：设置左右键按下状态。 */
+    fun setMouseButtons(left: Boolean, right: Boolean) {
+        synchronized(mouseLock) {
+            mouseLeft = left
+            mouseRight = right
+        }
+    }
+
+    /** 触控板：累积光标位移（像素 × 灵敏度）。 */
+    fun addMouseDelta(dx: Float, dy: Float) {
+        synchronized(mouseLock) {
+            mousePendingDx += dx
+            mousePendingDy += dy
+        }
+    }
+
+    /** 触控板：累积滚轮增量（正值=向上滚）。 */
+    fun addMouseWheel(delta: Float) {
+        synchronized(mouseLock) {
+            mousePendingWheel += delta
+        }
+    }
+
+    /** 取走并清零累积的鼠标输入，保留小数余量到下一帧。 */
+    private fun takeMouseReport(): MouseState {
+        synchronized(mouseLock) {
+            val dx = mousePendingDx.roundToInt().coerceIn(-127, 127)
+            val dy = mousePendingDy.roundToInt().coerceIn(-127, 127)
+            val wheel = mousePendingWheel.roundToInt().coerceIn(-127, 127)
+            mousePendingDx -= dx
+            mousePendingDy -= dy
+            mousePendingWheel -= wheel
+            return MouseState(
+                left = mouseLeft,
+                right = mouseRight,
+                dx = dx,
+                dy = dy,
+                wheel = wheel,
+            )
+        }
+    }
 
     @Volatile
     private var currentState: GamepadState = GamepadState()
@@ -115,7 +177,16 @@ class BluetoothHidController(private val context: Context) {
             } else {
                 stopSending()
                 connectedDevice = null
-                _status.value = HidStatus.Idle
+                if (switchPending) {
+                    // 模式切换：注销完成，立即以新模式（新描述符）重注册
+                    Log.w(TAG, "onAppStatusChanged: 模式切换注销完成，重注册 mode=${_mode.value}")
+                    switchPending = false
+                    appRegistered = false
+                    registrationPending = false
+                    hidDevice?.let { registerHidApp(it) }
+                } else {
+                    _status.value = HidStatus.Idle
+                }
             }
         }
 
@@ -141,6 +212,37 @@ class BluetoothHidController(private val context: Context) {
     /** 由 UI 在每次交互时调用，更新待发送的手柄状态。 */
     fun updateState(state: GamepadState) {
         currentState = state
+    }
+
+    /**
+     * 切换设备形态（手柄 ↔ 触控板）。
+     * 若当前已注册，先注销；系统回调 registered=false 后自动以新描述符重注册。
+     * 注意：描述符变化后部分主机需要重新配对才能恢复连接。
+     */
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun switchMode(newMode: HidMode) {
+        if (newMode == _mode.value) return
+        Log.w(TAG, "switchMode: $_mode.value -> $newMode")
+        _mode.value = newMode
+        stopSending()
+        connectedDevice = null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val hid = hidDevice ?: return
+        if (!hasConnectPermission()) {
+            _status.value = HidStatus.PermissionDenied
+            return
+        }
+        if (appRegistered) {
+            // 已注册：注销后由回调触发重注册
+            switchPending = true
+            registrationPending = false
+            appRegistered = false
+            @Suppress("MissingPermission")
+            hid.unregisterApp()
+        } else if (!registrationPending) {
+            // 未注册（如刚切回前台）：直接以新模式注册
+            registerHidApp(hid)
+        }
     }
 
     /**
@@ -184,6 +286,7 @@ class BluetoothHidController(private val context: Context) {
         connectedDevice = null
         appRegistered = false
         registrationPending = false
+        switchPending = false
         if (hasConnectPermission()) {
             hidDevice?.unregisterApp()
         }
@@ -217,12 +320,13 @@ class BluetoothHidController(private val context: Context) {
         }
         _status.value = HidStatus.Registering
         registrationPending = true
+        val isTouchpad = _mode.value == HidMode.TOUCHPAD
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            "PhonePad Gamepad",
-            "Virtual Xbox-style game controller",
+            if (isTouchpad) "PhonePad Touchpad" else "PhonePad Gamepad",
+            if (isTouchpad) "Virtual Bluetooth touchpad (mouse)" else "Virtual Xbox-style game controller",
             "PhonePad",
-            BluetoothHidDevice.SUBCLASS1_NONE,
-            HidReportDescriptor.DESCRIPTOR
+            if (isTouchpad) BluetoothHidDevice.SUBCLASS1_MOUSE else BluetoothHidDevice.SUBCLASS1_NONE,
+            if (isTouchpad) HidMouseDescriptor.DESCRIPTOR else HidReportDescriptor.DESCRIPTOR
         )
         // Qos 传 null 由系统使用默认值（文档允许）
         val accepted = try {
@@ -265,7 +369,18 @@ class BluetoothHidController(private val context: Context) {
                 val hid = hidDevice
                 if (device != null && hid != null && hasConnectPermission()) {
                     @Suppress("MissingPermission")
-                    hid.sendReport(device, HidReportDescriptor.REPORT_ID, currentState.toReport())
+                    when (_mode.value) {
+                        HidMode.GAMEPAD -> hid.sendReport(
+                            device,
+                            HidReportDescriptor.REPORT_ID,
+                            currentState.toReport()
+                        )
+                        HidMode.TOUCHPAD -> hid.sendReport(
+                            device,
+                            HidMouseDescriptor.REPORT_ID,
+                            takeMouseReport().toReport()
+                        )
+                    }
                 }
                 delay(SEND_INTERVAL_MS)
             }

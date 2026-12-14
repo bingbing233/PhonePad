@@ -7,9 +7,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import com.abeing.phonepad.hid.BluetoothHidController
+import com.abeing.phonepad.hid.HidMode
 import com.abeing.phonepad.ui.GamepadScreen
+import com.abeing.phonepad.ui.TouchpadScreen
 import com.abeing.phonepad.ui.theme.PhonePadTheme
 
 class MainActivity : ComponentActivity() {
@@ -26,7 +30,18 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             PhonePadTheme {
-                GamepadScreen(controller)
+                // 按 HID 设备形态路由：手柄 / 触控板
+                val mode by controller.mode.collectAsState()
+                when (mode) {
+                    HidMode.GAMEPAD -> GamepadScreen(
+                        controller,
+                        onOpenTouchpad = { controller.switchMode(HidMode.TOUCHPAD) }
+                    )
+                    HidMode.TOUCHPAD -> TouchpadScreen(
+                        controller,
+                        onBackToGamepad = { controller.switchMode(HidMode.GAMEPAD) }
+                    )
+                }
             }
         }
     }
