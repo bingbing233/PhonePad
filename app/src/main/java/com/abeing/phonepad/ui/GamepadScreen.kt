@@ -1,11 +1,16 @@
 package com.abeing.phonepad.ui
 
 import android.Manifest
+import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -22,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -78,11 +84,31 @@ fun GamepadScreen(controller: BluetoothHidController) {
     val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
     var state by remember { mutableStateOf(GamepadState()) }
     val haptic = remember { HapticController(context) }
+    var isFullscreen by remember { mutableStateOf(false) }
 
     // 每次状态变化同步给控制器（由其内部循环以 60Hz 发送）
     LaunchedEffect(state) {
         controller.updateState(state)
     }
+
+    // 全屏切换：隐藏/恢复系统栏；全屏下摇杆与按键的间距进一步拉大
+    fun toggleFullscreen() {
+        val activity = context.findActivity() ?: return
+        val window = activity.window
+        val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+        val next = !isFullscreen
+        isFullscreen = next
+        if (next) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            insetsController.hide(WindowInsetsCompat.Type.systemBars())
+            insetsController.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(window, true)
+            insetsController.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    val groupGap = if (isFullscreen) 72.dp else 20.dp
 
     // 请求「蓝牙可被发现」：系统弹窗询问，同意后手机在 DURATION 秒内可被 PC 搜到，
     // 且 App 保持前台（退到系统蓝牙设置页会导致 HID 注册被注销，所以必须在 App 内申请）。
@@ -172,16 +198,21 @@ fun GamepadScreen(controller: BluetoothHidController) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (isFullscreen) Modifier.safeDrawingPadding() else Modifier)
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StatusBanner(text = statusText, connected = connected, modifier = Modifier.weight(1f))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    HapticToggle(enabled = haptic.enabled, onToggle = { haptic.toggle() })
+                if (!isFullscreen) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatusBanner(text = statusText, connected = connected, modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        HapticToggle(enabled = haptic.enabled, onToggle = { haptic.toggle() })
+                        Spacer(modifier = Modifier.width(8.dp))
+                        ModeButton(label = "全屏", onClick = { toggleFullscreen() })
+                    }
                 }
 
                 if (!connected) {
@@ -211,12 +242,13 @@ fun GamepadScreen(controller: BluetoothHidController) {
                     // 左：上摇杆 / 下十字键
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceEvenly,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier.heightIn(min = 250.dp)
                     ) {
                         VirtualJoystick(
                             onMove = { x, y -> state = state.copy(leftStickX = x, leftStickY = y) }
                         )
+                        Spacer(modifier = Modifier.height(groupGap))
                         DpadControl(onDirection = { state = state.copy(dpad = it) })
                     }
 
@@ -258,18 +290,24 @@ fun GamepadScreen(controller: BluetoothHidController) {
                                 pressed = state.buttons.contains(GamepadButton.MENU)
                             ) { state = state.setButton(GamepadButton.MENU, it) }
                         }
+                        // 全屏后 HOME 键下方出现退出全屏按钮
+                        if (isFullscreen) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ModeButton(label = "退出全屏", onClick = { toggleFullscreen() })
+                        }
                     }
 
                     // 右：上面键 / 下摇杆
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceEvenly,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier.heightIn(min = 250.dp)
                     ) {
                         FaceButtons(
                             pressed = state.buttons,
                             onPress = { btn, down -> state = state.setButton(btn, down) }
                         )
+                        Spacer(modifier = Modifier.height(groupGap))
                         VirtualJoystick(
                             onMove = { x, y -> state = state.copy(rightStickX = x, rightStickY = y) }
                         )
@@ -283,6 +321,36 @@ fun GamepadScreen(controller: BluetoothHidController) {
 private fun GamepadState.setButton(button: GamepadButton, down: Boolean): GamepadState = copy(
     buttons = if (down) buttons + button else buttons - button
 )
+
+/** 从任意 Context 向上找到 Activity（用于操作窗口系统栏）。 */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** 模式按钮：全屏 / 退出全屏，深灰描边药丸。 */
+@Composable
+private fun ModeButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(XboxGreen.copy(alpha = 0.20f))
+            .border(1.dp, XboxGreenLite.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .pointerInput(Unit) {
+                detectTapGestures { onClick() }
+            }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = XboxGreenLite,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
 
 /** 震动开关：Xbox 绿药丸，开=实心发光，关=描边暗色。 */
 @Composable
