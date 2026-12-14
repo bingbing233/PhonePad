@@ -199,7 +199,7 @@ fun GamepadScreen(controller: BluetoothHidController) {
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (isFullscreen) Modifier.safeDrawingPadding() else Modifier)
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (!isFullscreen) {
@@ -232,11 +232,12 @@ fun GamepadScreen(controller: BluetoothHidController) {
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Xbox 非对称布局：左摇杆+十字键 | 中肩键+系统键 | 面键+右摇杆
+                // SpaceBetween 让左右两组贴向屏幕两侧，中间系统键列保持居中
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 左：上摇杆 / 下十字键

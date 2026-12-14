@@ -104,8 +104,8 @@
 
   /* 摇杆 */
   .stick{position:absolute;width:16cqw;height:16cqw;transform:translate(-50%,-50%);transition:top .25s ease;}
-  .lstick{left:17%;top:28%;}
-  .rstick{left:80%;top:74%;}
+  .lstick{left:11%;top:28%;}
+  .rstick{left:89%;top:74%;}
   .well{
     position:absolute;inset:0;border-radius:50%;
     background:radial-gradient(circle at 50% 42%,#1a1c1e 0%,#0c0d0e 72%);
@@ -139,7 +139,7 @@
     box-shadow:inset 0 .25cqw .6cqw rgba(0,0,0,.75),inset 0 -.15cqw .3cqw rgba(255,255,255,.06);}
 
   /* 十字键 */
-  .dpad{position:absolute;left:17%;top:75%;width:15cqw;height:15cqw;transform:translate(-50%,-50%);transition:top .25s ease;}
+  .dpad{position:absolute;left:11%;top:75%;width:15cqw;height:15cqw;transform:translate(-50%,-50%);transition:top .25s ease;}
   .dpad .cross{position:absolute;inset:0;
     background:linear-gradient(145deg,#3a3e42,#1c1f21);
     clip-path:polygon(35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%);
@@ -166,10 +166,10 @@
     text-shadow:0 .15cqw .3cqw rgba(0,0,0,.4);
     transition:transform .08s,box-shadow .08s,filter .08s;
     user-select:none;}
-  .face[data-k="Y"]{left:80%;top:27%;transform:translate(-50%,calc(-50% - 6.6cqw));background:linear-gradient(160deg,#ffd454,var(--Y));color:#3a2b00;}
-  .face[data-k="X"]{left:80%;top:27%;transform:translate(calc(-50% - 6.6cqw),-50%);background:linear-gradient(160deg,#54a5e8,var(--X));}
-  .face[data-k="B"]{left:80%;top:27%;transform:translate(calc(-50% + 6.6cqw),-50%);background:linear-gradient(160deg,#ff6b60,var(--B));}
-  .face[data-k="A"]{left:80%;top:27%;transform:translate(-50%,calc(-50% + 6.6cqw));background:linear-gradient(160deg,#84d95a,var(--A));}
+  .face[data-k="Y"]{left:89%;top:27%;transform:translate(-50%,calc(-50% - 6.6cqw));background:linear-gradient(160deg,#ffd454,var(--Y));color:#3a2b00;}
+  .face[data-k="X"]{left:89%;top:27%;transform:translate(calc(-50% - 6.6cqw),-50%);background:linear-gradient(160deg,#54a5e8,var(--X));}
+  .face[data-k="B"]{left:89%;top:27%;transform:translate(calc(-50% + 6.6cqw),-50%);background:linear-gradient(160deg,#ff6b60,var(--B));}
+  .face[data-k="A"]{left:89%;top:27%;transform:translate(-50%,calc(-50% + 6.6cqw));background:linear-gradient(160deg,#84d95a,var(--A));}
   .face.press{filter:brightness(1.18);
     box-shadow:inset 0 .2cqw .6cqw rgba(0,0,0,.4),0 .15cqw .3cqw rgba(0,0,0,.6),0 0 2cqw currentColor;}
   .face[data-k="A"].press{transform:translate(-50%,calc(-50% + 6.6cqw)) scale(.9);}
