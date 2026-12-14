@@ -1,10 +1,14 @@
 package com.abeing.phonepad.ui
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -26,6 +30,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -49,23 +59,64 @@ import com.abeing.phonepad.hid.Dpad
 import com.abeing.phonepad.hid.GamepadButton
 import com.abeing.phonepad.hid.GamepadState
 import com.abeing.phonepad.hid.HidStatus
+import kotlin.math.cos
+import kotlin.math.sin
+
+// Xbox 经典配色
+private val XboxGreen = Color(0xFF107C10)
+private val XboxGreenLite = Color(0xFF6DBE24)
+private val BtnA = Color(0xFF5CBA2F)
+private val BtnB = Color(0xFFE0392E)
+private val BtnX = Color(0xFF2E7BC4)
+private val BtnY = Color(0xFFF2B01E)
+private val ShellDark = Color(0xFF1C1F22)
+private val ShellLite = Color(0xFF3A3F44)
 
 @Composable
 fun GamepadScreen(controller: BluetoothHidController) {
     val context = LocalContext.current
     val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
     var state by remember { mutableStateOf(GamepadState()) }
+    val haptic = remember { HapticController(context) }
 
     // 每次状态变化同步给控制器（由其内部循环以 60Hz 发送）
-    androidx.compose.runtime.LaunchedEffect(state) {
+    LaunchedEffect(state) {
         controller.updateState(state)
+    }
+
+    // 请求「蓝牙可被发现」：系统弹窗询问，同意后手机在 DURATION 秒内可被 PC 搜到，
+    // 且 App 保持前台（退到系统蓝牙设置页会导致 HID 注册被注销，所以必须在 App 内申请）。
+    val discoverableLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val duration = result.resultCode
+        if (duration > 0) {
+            Toast.makeText(context, "可被发现 $duration 秒 · 请在电脑上搜索手机蓝牙名", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(context, "未开启可被发现，电脑可能搜不到手机", Toast.LENGTH_LONG).show()
+        }
+        // 无论用户是否同意，都在前台继续注册 HID（可被发现只影响搜索，不影响注册）
+        controller.start()
+    }
+
+    fun requestDiscoverableAndStart() {
+        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE)
+                as? android.bluetooth.BluetoothManager)?.adapter
+        if (adapter?.isEnabled == true) {
+            val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
+                putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
+            }
+            discoverableLauncher.launch(intent)
+        } else {
+            Toast.makeText(context, "请先开启手机蓝牙", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         if (results.values.all { it }) {
-            controller.start()
+            requestDiscoverableAndStart()
         } else {
             Toast.makeText(context, "需要蓝牙权限才能模拟手柄", Toast.LENGTH_SHORT).show()
         }
@@ -80,7 +131,7 @@ fun GamepadScreen(controller: BluetoothHidController) {
                 )
             )
         } else {
-            controller.start()
+            requestDiscoverableAndStart()
         }
     }
 
@@ -91,114 +142,138 @@ fun GamepadScreen(controller: BluetoothHidController) {
         HidStatus.PermissionDenied -> "缺少蓝牙权限，请点击下方按钮授权"
         HidStatus.BluetoothOff -> "蓝牙未开启"
         HidStatus.Registering -> "正在注册手柄…"
-        HidStatus.Registered -> "已就绪 · 请在电脑蓝牙设置中搜索 PhonePad 配对"
+        HidStatus.Registered -> "已就绪 · 请在电脑蓝牙设置中搜索本机蓝牙名配对"
         is HidStatus.Connected -> "已连接：${(hidStatus as HidStatus.Connected).deviceName}"
         HidStatus.Error -> "注册失败（可能已有其他 HID 应用占用，或退到了后台）"
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF1A0B2E), Color(0xFF2D1B4E), Color(0xFF1A0B2E))
-                )
-            )
-    ) {
-        Column(
+    CompositionLocalProvider(LocalHaptic provides haptic) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF0D1012), Color(0xFF161A1D), Color(0xFF0D1012))
+                    )
+                )
         ) {
-            StatusBanner(text = statusText, connected = connected, modifier = Modifier.fillMaxWidth())
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (!connected) {
-                Button(
-                    onClick = { startWithPermission() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF9B6DFF),
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(24.dp)
-                ) {
-                    Text("启动手柄 / 授权蓝牙")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
+            // 顶部 Xbox 绿环境光
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .height(140.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(XboxGreen.copy(alpha = 0.16f), Color.Transparent)
+                        )
+                    )
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 左：D-pad + 左摇杆
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DpadControl(onDirection = {
-                        state = state.copy(dpad = it)
-                    })
-                    Spacer(modifier = Modifier.height(14.dp))
-                    VirtualJoystick(
-                        onMove = { x, y -> state = state.copy(leftStickX = x, leftStickY = y) }
-                    )
+                    StatusBanner(text = statusText, connected = connected, modifier = Modifier.weight(1f))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    HapticToggle(enabled = haptic.enabled, onToggle = { haptic.toggle() })
                 }
 
-                // 中：肩键 + 扳机 + 系统键
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                    modifier = Modifier.heightIn(min = 280.dp)
-                ) {
-                    Row {
-                        HoldButton("LB", state.buttons.contains(GamepadButton.LB)) {
-                            state = state.setButton(GamepadButton.LB, it)
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        HoldButton("LT", state.leftTrigger > 0.5f) {
-                            state = state.copy(leftTrigger = if (it) 1f else 0f)
-                        }
-                    }
-                    HoldButton("VIEW", state.buttons.contains(GamepadButton.VIEW)) {
-                        state = state.setButton(GamepadButton.VIEW, it)
-                    }
-                    HoldButton("MENU", state.buttons.contains(GamepadButton.MENU)) {
-                        state = state.setButton(GamepadButton.MENU, it)
-                    }
-                    HoldButton("HOME", state.home) {
-                        state = state.copy(home = it)
-                    }
-                    Row {
-                        HoldButton("RT", state.rightTrigger > 0.5f) {
-                            state = state.copy(rightTrigger = if (it) 1f else 0f)
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        HoldButton("RB", state.buttons.contains(GamepadButton.RB)) {
-                            state = state.setButton(GamepadButton.RB, it)
-                        }
+                if (!connected) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = { startWithPermission() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = XboxGreen,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
+                        Text("启动手柄 / 授权蓝牙")
                     }
                 }
 
-                // 右：ABXY + 右摇杆
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Xbox 非对称布局：左摇杆+十字键 | 中肩键+系统键 | 面键+右摇杆
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FaceButtons(
-                        pressed = state.buttons,
-                        onPress = { btn, down -> state = state.setButton(btn, down) }
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    VirtualJoystick(
-                        onMove = { x, y -> state = state.copy(rightStickX = x, rightStickY = y) }
-                    )
+                    // 左：上摇杆 / 下十字键
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier.heightIn(min = 250.dp)
+                    ) {
+                        VirtualJoystick(
+                            onMove = { x, y -> state = state.copy(leftStickX = x, leftStickY = y) }
+                        )
+                        DpadControl(onDirection = { state = state.copy(dpad = it) })
+                    }
+
+                    // 中：上肩键 / 下系统键
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier.heightIn(min = 250.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ShoulderButton("LT", state.leftTrigger > 0.5f) {
+                                state = state.setButton(GamepadButton.LT, it)
+                                    .copy(leftTrigger = if (it) 1f else 0f)
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            ShoulderButton("LB", state.buttons.contains(GamepadButton.LB)) {
+                                state = state.setButton(GamepadButton.LB, it)
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            ShoulderButton("RB", state.buttons.contains(GamepadButton.RB)) {
+                                state = state.setButton(GamepadButton.RB, it)
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            ShoulderButton("RT", state.rightTrigger > 0.5f) {
+                                state = state.setButton(GamepadButton.RT, it)
+                                    .copy(rightTrigger = if (it) 1f else 0f)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SmallSystemButton(
+                                glyph = "≡", label = "VIEW",
+                                pressed = state.buttons.contains(GamepadButton.VIEW)
+                            ) { state = state.setButton(GamepadButton.VIEW, it) }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            XboxButton(pressed = state.home) { state = state.copy(home = it) }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            SmallSystemButton(
+                                glyph = "☰", label = "MENU",
+                                pressed = state.buttons.contains(GamepadButton.MENU)
+                            ) { state = state.setButton(GamepadButton.MENU, it) }
+                        }
+                    }
+
+                    // 右：上面键 / 下摇杆
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier.heightIn(min = 250.dp)
+                    ) {
+                        FaceButtons(
+                            pressed = state.buttons,
+                            onPress = { btn, down -> state = state.setButton(btn, down) }
+                        )
+                        VirtualJoystick(
+                            onMove = { x, y -> state = state.copy(rightStickX = x, rightStickY = y) }
+                        )
+                    }
                 }
             }
         }
@@ -209,21 +284,45 @@ private fun GamepadState.setButton(button: GamepadButton, down: Boolean): Gamepa
     buttons = if (down) buttons + button else buttons - button
 )
 
+/** 震动开关：Xbox 绿药丸，开=实心发光，关=描边暗色。 */
+@Composable
+private fun HapticToggle(enabled: Boolean, onToggle: () -> Unit) {
+    val accent = if (enabled) XboxGreenLite else Color(0xFF8A9490)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (enabled) XboxGreen.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f))
+            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+            .pointerInput(Unit) {
+                detectTapGestures { onToggle() }
+            }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (enabled) "震动 开" else "震动 关",
+            color = accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
 @Composable
 private fun StatusBanner(text: String, connected: Boolean, modifier: Modifier = Modifier) {
-    val color = if (connected) Color(0xFF7BE0A0) else Color(0xFFFFB4C8)
+    val accent = if (connected) XboxGreenLite else Color(0xFFE0B24A)
     Box(
         modifier = modifier
             .shadow(8.dp, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
             .padding(12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            color = color,
+            color = accent,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center
@@ -231,78 +330,53 @@ private fun StatusBanner(text: String, connected: Boolean, modifier: Modifier = 
     }
 }
 
+/** ABXY 菱形四色立体键。 */
 @Composable
 private fun FaceButtons(
     pressed: Set<GamepadButton>,
     onPress: (GamepadButton, Boolean) -> Unit,
 ) {
-    Box(modifier = Modifier.size(136.dp), contentAlignment = Alignment.Center) {
-        HoldButton("Y", pressed.contains(GamepadButton.Y), Color(0xFFFFD166),
+    Box(modifier = Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+        FaceButton("Y", BtnY, pressed.contains(GamepadButton.Y),
             Modifier.align(Alignment.TopCenter)) { onPress(GamepadButton.Y, it) }
-        HoldButton("A", pressed.contains(GamepadButton.A), Color(0xFF7BE0A0),
+        FaceButton("A", BtnA, pressed.contains(GamepadButton.A),
             Modifier.align(Alignment.BottomCenter)) { onPress(GamepadButton.A, it) }
-        HoldButton("X", pressed.contains(GamepadButton.X), Color(0xFF6FB7FF),
+        FaceButton("X", BtnX, pressed.contains(GamepadButton.X),
             Modifier.align(Alignment.CenterStart)) { onPress(GamepadButton.X, it) }
-        HoldButton("B", pressed.contains(GamepadButton.B), Color(0xFFFF8FA8),
+        FaceButton("B", BtnB, pressed.contains(GamepadButton.B),
             Modifier.align(Alignment.CenterEnd)) { onPress(GamepadButton.B, it) }
     }
 }
 
 @Composable
-private fun DpadControl(onDirection: (Dpad) -> Unit) {
-    var current by remember { mutableStateOf(Dpad.NEUTRAL) }
-    fun set(direction: Dpad) {
-        current = direction
-        onDirection(direction)
-    }
-    val cell = 42.dp
-    Box(modifier = Modifier.size(132.dp), contentAlignment = Alignment.Center) {
-        HoldButton("▲", current == Dpad.N, size = cell,
-            modifier = Modifier.align(Alignment.TopCenter)) {
-            set(if (it) Dpad.N else Dpad.NEUTRAL)
-        }
-        HoldButton("▼", current == Dpad.S, size = cell,
-            modifier = Modifier.align(Alignment.BottomCenter)) {
-            set(if (it) Dpad.S else Dpad.NEUTRAL)
-        }
-        HoldButton("◀", current == Dpad.W, size = cell,
-            modifier = Modifier.align(Alignment.CenterStart)) {
-            set(if (it) Dpad.W else Dpad.NEUTRAL)
-        }
-        HoldButton("▶", current == Dpad.E, size = cell,
-            modifier = Modifier.align(Alignment.CenterEnd)) {
-            set(if (it) Dpad.E else Dpad.NEUTRAL)
-        }
-    }
-}
-
-/**
- * 按住型按键：按下回调 onDown(true)，松手回调 onDown(false)。
- * 相比点按切换更贴近真实手柄，短按也能被 60Hz 发送循环捕捉到。
- */
-@Composable
-private fun HoldButton(
+private fun FaceButton(
     label: String,
+    color: Color,
     pressed: Boolean,
-    color: Color = Color(0xFFC9A6FF),
-    size: Dp = 52.dp,
     modifier: Modifier = Modifier,
+    haptic: HapticController? = LocalHaptic.current,
     onDown: (Boolean) -> Unit,
 ) {
+    val size = 56.dp
     Box(
         modifier = modifier
             .size(size)
-            .shadow(6.dp, CircleShape)
+            .shadow(8.dp, CircleShape)
             .clip(CircleShape)
-            .background(if (pressed) color else Color.White.copy(alpha = 0.14f))
-            .border(
-                1.dp,
-                if (pressed) Color.White.copy(alpha = 0.8f) else color.copy(alpha = 0.5f),
-                CircleShape
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        if (pressed) color else color.copy(alpha = 0.82f),
+                        color.copy(alpha = 0.55f)
+                    ),
+                    center = Offset.Zero
+                )
             )
+            .border(2.dp, Color.White.copy(alpha = 0.28f), CircleShape)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
+                        haptic?.keyPress()
                         onDown(true)
                         tryAwaitRelease()
                         onDown(false)
@@ -313,10 +387,255 @@ private fun HoldButton(
     ) {
         Text(
             text = label,
-            color = if (pressed) Color(0xFF1A0B2E) else Color.White,
-            fontSize = if (label.length <= 1) 16.sp else 11.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
+            color = Color.White,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            style = androidx.compose.ui.text.TextStyle(
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.4f), offset = Offset(0f, 2f), blurRadius = 4f
+                )
+            )
         )
+    }
+}
+
+/** 连体十字键：深色十字底座 + 四个透明方向触摸区。 */
+@Composable
+private fun DpadControl(onDirection: (Dpad) -> Unit) {
+    var current by remember { mutableStateOf(Dpad.NEUTRAL) }
+    fun set(direction: Dpad) {
+        current = direction
+        onDirection(direction)
+    }
+    val box = 132.dp
+    Box(modifier = Modifier.size(box), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val arm = w * 0.35f
+            val radius = CornerRadius(10f, 10f)
+            // 横臂
+            drawRoundRect(
+                brush = Brush.linearGradient(listOf(ShellLite, ShellDark)),
+                topLeft = Offset(0f, cy - arm / 2f),
+                size = Size(w, arm),
+                cornerRadius = radius
+            )
+            // 竖臂
+            drawRoundRect(
+                brush = Brush.linearGradient(listOf(ShellLite, ShellDark)),
+                topLeft = Offset(cx - arm / 2f, 0f),
+                size = Size(arm, h),
+                cornerRadius = radius
+            )
+            // 中心凹盘
+            drawCircle(Color(0xFF0D1012), radius = arm * 0.62f, center = Offset(cx, cy))
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFF2A2F33), Color(0xFF0A0C0D)), center = Offset(cx, cy - arm * 0.15f)),
+                radius = arm * 0.52f,
+                center = Offset(cx, cy)
+            )
+            // 方向刻线
+            for (i in 0 until 4) {
+                val angle = (i * 90f) * (Math.PI.toFloat() / 180f)
+                drawLine(
+                    Color.White.copy(alpha = 0.12f),
+                    start = Offset(cx + cos(angle) * arm * 0.72f, cy + sin(angle) * arm * 0.72f),
+                    end = Offset(cx + cos(angle) * arm * 0.92f, cy + sin(angle) * arm * 0.92f),
+                    strokeWidth = 2f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+        DpadArrow("▲", current == Dpad.N, Modifier.align(Alignment.TopCenter)) {
+            set(if (it) Dpad.N else Dpad.NEUTRAL)
+        }
+        DpadArrow("▼", current == Dpad.S, Modifier.align(Alignment.BottomCenter)) {
+            set(if (it) Dpad.S else Dpad.NEUTRAL)
+        }
+        DpadArrow("◀", current == Dpad.W, Modifier.align(Alignment.CenterStart)) {
+            set(if (it) Dpad.W else Dpad.NEUTRAL)
+        }
+        DpadArrow("▶", current == Dpad.E, Modifier.align(Alignment.CenterEnd)) {
+            set(if (it) Dpad.E else Dpad.NEUTRAL)
+        }
+    }
+}
+
+@Composable
+private fun DpadArrow(
+    glyph: String,
+    pressed: Boolean,
+    modifier: Modifier = Modifier,
+    haptic: HapticController? = LocalHaptic.current,
+    onDown: (Boolean) -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        haptic?.keyPress()
+                        onDown(true)
+                        tryAwaitRelease()
+                        onDown(false)
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = glyph,
+            color = if (pressed) XboxGreenLite else Color(0xFF9AA29D),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+/** 肩键：深灰立体长条，按下泛 Xbox 绿。 */
+@Composable
+private fun ShoulderButton(
+    label: String,
+    pressed: Boolean,
+    modifier: Modifier = Modifier,
+    haptic: HapticController? = LocalHaptic.current,
+    onDown: (Boolean) -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .size(width = 48.dp, height = 34.dp)
+            .shadow(6.dp, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (pressed) Brush.linearGradient(listOf(XboxGreenLite, XboxGreen))
+                else Brush.linearGradient(listOf(ShellLite, ShellDark))
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        haptic?.keyPress()
+                        onDown(true)
+                        tryAwaitRelease()
+                        onDown(false)
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/** 小系统键 VIEW / MENU。 */
+@Composable
+private fun SmallSystemButton(
+    glyph: String,
+    label: String,
+    pressed: Boolean,
+    modifier: Modifier = Modifier,
+    haptic: HapticController? = LocalHaptic.current,
+    onDown: (Boolean) -> Unit,
+) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .shadow(5.dp, CircleShape)
+                .clip(CircleShape)
+                .background(
+                    if (pressed) Brush.radialGradient(listOf(XboxGreenLite, XboxGreen))
+                    else Brush.radialGradient(listOf(ShellLite, ShellDark))
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            haptic?.keyPress()
+                            onDown(true)
+                            tryAwaitRelease()
+                            onDown(false)
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(glyph, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(label, color = Color(0xFF8A9490), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Xbox 西瓜键（HOME）：绿色发光圆 + 白色 X。 */
+@Composable
+private fun XboxButton(
+    pressed: Boolean,
+    modifier: Modifier = Modifier,
+    haptic: HapticController? = LocalHaptic.current,
+    onDown: (Boolean) -> Unit,
+) {
+    val box = 60.dp
+    Box(
+        modifier = modifier
+            .size(box)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        haptic?.keyPress()
+                        onDown(true)
+                        tryAwaitRelease()
+                        onDown(false)
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val r = this.size.minDimension / 2f
+            // 发光
+            drawCircle(XboxGreen.copy(alpha = if (pressed) 0.45f else 0.28f), radius = r * 0.98f, center = c)
+            // 球面
+            drawCircle(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF2AAE2A), Color(0xFF0B5C0B)),
+                    center = Offset(c.x - r * 0.2f, c.y - r * 0.25f)
+                ),
+                radius = r * 0.78f,
+                center = c
+            )
+            // 经典 Xbox 球标：四条末端带弯勾的臂，旋转对称形成 X 爪
+            val armPath = androidx.compose.ui.graphics.Path().apply {
+                for (i in 0 until 4) {
+                    val rad = Math.toRadians(i * 90.0 + 45.0).toFloat()
+                    val ux = cos(rad); val uy = sin(rad)
+                    val px = -uy; val py = ux
+                    val inner = r * 0.13f
+                    val outer = r * 0.58f
+                    moveTo(c.x + ux * inner, c.y + uy * inner)
+                    lineTo(c.x + ux * outer, c.y + uy * outer)
+                    quadraticBezierTo(
+                        c.x + ux * outer + px * r * 0.30f,
+                        c.y + uy * outer + py * r * 0.30f,
+                        c.x + ux * (outer - r * 0.18f) + px * r * 0.46f,
+                        c.y + uy * (outer - r * 0.18f) + py * r * 0.46f
+                    )
+                }
+            }
+            drawPath(
+                armPath,
+                Color.White,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = r * 0.14f,
+                    cap = StrokeCap.Round,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round
+                )
+            )
+        }
     }
 }

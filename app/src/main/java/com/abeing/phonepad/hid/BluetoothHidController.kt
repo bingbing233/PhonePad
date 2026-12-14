@@ -12,6 +12,7 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
 import androidx.core.content.ContextCompat
@@ -62,6 +63,13 @@ class BluetoothHidController(private val context: Context) {
     private var connectedDevice: BluetoothDevice? = null
     private var sendJob: Job? = null
 
+    // 由 onAppStatusChanged 回调维护，是判断是否已注册的唯一可信来源。
+    @Volatile
+    private var appRegistered = false
+    // registerApp 请求是否已发出（含等待回调期间），用于防止重复注册。
+    @Volatile
+    private var registrationPending = false
+
     @Volatile
     private var currentState: GamepadState = GamepadState()
 
@@ -69,8 +77,11 @@ class BluetoothHidController(private val context: Context) {
     val status: StateFlow<HidStatus> = _status.asStateFlow()
 
     private val serviceListener = object : BluetoothProfile.ServiceListener {
+        @RequiresApi(Build.VERSION_CODES.P)
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+            Log.w(TAG, "onServiceConnected: profile=$profile, proxy=${proxy?.javaClass?.simpleName}")
             if (profile != BluetoothProfile.HID_DEVICE || proxy !is BluetoothHidDevice) {
+                Log.e(TAG, "onServiceConnected: 不是 HID_DEVICE proxy，profile=$profile")
                 _status.value = HidStatus.Error
                 return
             }
@@ -82,6 +93,8 @@ class BluetoothHidController(private val context: Context) {
         override fun onServiceDisconnected(profile: Int) {
             proxyAttached = false
             hidDevice = null
+            appRegistered = false
+            registrationPending = false
             stopSending()
             if (_status.value !is HidStatus.Unsupported && _status.value !is HidStatus.PermissionDenied) {
                 _status.value = HidStatus.Idle
@@ -89,9 +102,13 @@ class BluetoothHidController(private val context: Context) {
         }
     }
 
-    private val hidCallback = object : BluetoothHidDevice.Callback() {
+    private val hidCallback = @RequiresApi(Build.VERSION_CODES.P)
+    object : BluetoothHidDevice.Callback() {
         @SuppressLint("MissingPermission")
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
+            Log.w(TAG, "onAppStatusChanged: registered=$registered, device=$pluggedDevice")
+            appRegistered = registered
+            registrationPending = false
             if (registered) {
                 _status.value = HidStatus.Registered
                 pluggedDevice?.let { onDeviceConnected(it) }
@@ -143,8 +160,14 @@ class BluetoothHidController(private val context: Context) {
             _status.value = HidStatus.BluetoothOff
             return
         }
+        // 去重核心：已经注册成功或注册请求进行中，都不要再发起，否则第二次
+        // registerApp 会返回 false 并把状态误置为 Error，还会打断第一次的注册。
+        if (appRegistered || registrationPending) {
+            Log.w(TAG, "start: 已注册或注册中，跳过重复注册 (registered=$appRegistered, pending=$registrationPending)")
+            return
+        }
         if (proxyAttached) {
-            // 代理已就绪，重新注册即可（系统会在退后台后自动注销）
+            // 代理已就绪，直接注册
             hidDevice?.let { registerHidApp(it) }
             return
         }
@@ -154,10 +177,13 @@ class BluetoothHidController(private val context: Context) {
     }
 
     /** 主动注销（如退出手柄页面）。 */
+    @RequiresApi(Build.VERSION_CODES.P)
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun stop() {
         stopSending()
         connectedDevice = null
+        appRegistered = false
+        registrationPending = false
         if (hasConnectPermission()) {
             hidDevice?.unregisterApp()
         }
@@ -185,7 +211,12 @@ class BluetoothHidController(private val context: Context) {
     @RequiresApi(Build.VERSION_CODES.P)
     @SuppressLint("MissingPermission")
     private fun registerHidApp(device: BluetoothHidDevice) {
+        if (appRegistered || registrationPending) {
+            Log.w(TAG, "registerHidApp: 已注册或注册中，跳过")
+            return
+        }
         _status.value = HidStatus.Registering
+        registrationPending = true
         val sdp = BluetoothHidDeviceAppSdpSettings(
             "PhonePad Gamepad",
             "Virtual Xbox-style game controller",
@@ -194,8 +225,22 @@ class BluetoothHidController(private val context: Context) {
             HidReportDescriptor.DESCRIPTOR
         )
         // Qos 传 null 由系统使用默认值（文档允许）
-        val registered = device.registerApp(sdp, null, null, callbackExecutor, hidCallback)
-        if (!registered) _status.value = HidStatus.Error
+        val accepted = try {
+            device.registerApp(sdp, null, null, callbackExecutor, hidCallback)
+        } catch (e: SecurityException) {
+            Log.e(TAG, "registerApp 抛出 SecurityException", e)
+            registrationPending = false
+            _status.value = HidStatus.PermissionDenied
+            return
+        }
+        Log.w(TAG, "registerApp accepted=$accepted, descriptorSize=${HidReportDescriptor.DESCRIPTOR.size}")
+        // 关键：AOSP 文档明确说明注册成功与否由 onAppStatusChanged 回调决定，
+        // 与该方法返回值无关。返回 false 时不能立即判 Error，否则会覆盖掉
+        // 紧随其后的 registered=true 回调所设置的正确状态。这里保持 Registering，
+        // 由回调来落地最终状态；若系统始终不回调，退后台再回前台会重新尝试。
+        if (!accepted) {
+            Log.w(TAG, "registerApp 返回 false，等待 onAppStatusChanged 回调确认最终状态")
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -233,6 +278,7 @@ class BluetoothHidController(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "PhonePadHid"
         private const val SEND_INTERVAL_MS = 16L // 约 60Hz
     }
 }

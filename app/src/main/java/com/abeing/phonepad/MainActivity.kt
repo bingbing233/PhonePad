@@ -21,10 +21,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         controller = BluetoothHidController(this)
 
-        // 前台即尝试注册；权限在 GamepadScreen 中申请，授权后会再次触发 start
-        if (hasBluetoothPermission()) {
-            controller.start()
-        }
+        // 注册放在 onResume：它一定在 onCreate 之后执行，避免 onCreate + onResume
+        // 各调一次 start() 造成重复注册。权限由 GamepadScreen 申请，授权后 onResume 会重新触发。
 
         setContent {
             PhonePadTheme {

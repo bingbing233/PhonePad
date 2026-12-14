@@ -5,6 +5,8 @@
     <!-- 经典蓝牙 HID Device：Android 12+ 使用 BLUETOOTH_CONNECT -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <!-- 手柄按键/摇杆震动反馈（普通权限，无需运行时申请） -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Android 11 及以下 -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
