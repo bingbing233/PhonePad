@@ -57,6 +57,7 @@ import com.abeing.phonepad.hid.BluetoothHidController
 import com.abeing.phonepad.hid.Dpad
 import com.abeing.phonepad.hid.GamepadButton
 import com.abeing.phonepad.hid.GamepadState
+import com.abeing.phonepad.hid.HidMode
 import com.abeing.phonepad.hid.HidStatus
 import kotlin.math.cos
 import kotlin.math.sin
@@ -75,6 +76,7 @@ private val ShellLite = Color(0xFF3A3F44)
 fun GamepadScreen(
     controller: BluetoothHidController,
     onBackToHome: () -> Unit = {},
+    onSwitchMode: (HidMode) -> Unit = {},
 ) {
     val context = LocalContext.current
     val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
@@ -155,6 +157,8 @@ fun GamepadScreen(
                     ) {
                         StatusBanner(text = statusText, connected = connected, modifier = Modifier.weight(1f))
                         Spacer(modifier = Modifier.width(8.dp))
+                        ModeSwitcher(current = HidMode.GAMEPAD, onSelect = onSwitchMode)
+                        Spacer(modifier = Modifier.width(8.dp))
                         HapticToggle(enabled = haptic.enabled, onToggle = { haptic.toggle() })
                         Spacer(modifier = Modifier.width(8.dp))
                         ModeButton(label = "主页", onClick = onBackToHome)
@@ -166,7 +170,7 @@ fun GamepadScreen(
                 if (!connected) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Button(
-                        onClick = { startHid() },
+                        onClick = { startHid(null) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = XboxGreen,
                             contentColor = Color.White

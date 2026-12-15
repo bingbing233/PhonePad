@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abeing.phonepad.hid.BluetoothHidController
+import com.abeing.phonepad.hid.HidMode
 import com.abeing.phonepad.hid.HidStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,6 +56,7 @@ private const val DEFAULT_SENSITIVITY = 1.0f
 fun TouchpadScreen(
     controller: BluetoothHidController,
     onBackToHome: () -> Unit,
+    onSwitchMode: (HidMode) -> Unit = {},
 ) {
     val context = LocalContext.current
     val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
@@ -166,6 +168,8 @@ fun TouchpadScreen(
                 connected = connected,
                 modifier = Modifier.weight(1f, fill = false)
             )
+            Spacer(modifier = Modifier.width(8.dp))
+            ModeSwitcher(current = HidMode.TOUCHPAD, onSelect = onSwitchMode)
             Spacer(modifier = Modifier.width(8.dp))
             HapticToggle(enabled = haptic.enabled, onToggle = { haptic.toggle() })
         }

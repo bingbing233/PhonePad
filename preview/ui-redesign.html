@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhonePad UI 重设计 · 玻璃拟态方案</title>
+<style>
+  :root {
+    --bg1: #14102b;
+    --bg2: #1e1440;
+    --bg3: #2a1a55;
+    --glass: rgba(255, 255, 255, 0.07);
+    --glass-strong: rgba(255, 255, 255, 0.11);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --pink: #f472b6;
+    --purple: #a78bfa;
+    --violet: #8b5cf6;
+    --cyan: #67e8f9;
+    --text: #f3f0ff;
+    --muted: #a79fc4;
+    --danger: #fb7185;
+    --grad: linear-gradient(135deg, #f472b6 0%, #a78bfa 55%, #8b5cf6 100%);
+    --grad-soft: linear-gradient(135deg, rgba(244,114,182,.22), rgba(167,139,250,.22));
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: linear-gradient(160deg, var(--bg1), var(--bg2) 55%, var(--bg3));
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--text);
+    padding: 32px 36px 48px;
+  }
+
+  /* ============ 页面标题区 ============ */
+  .page-head { max-width: 1640px; margin: 0 auto 26px; }
+  .page-head h1 {
+    font-size: 26px; font-weight: 800; letter-spacing: 1px;
+    background: var(--grad);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    display: inline-block;
+  }
+  .page-head p { color: var(--muted); font-size: 13px; margin-top: 8px; line-height: 1.7; }
+  .tokens { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .token {
+    display: flex; align-items: center; gap: 7px;
+    background: var(--glass); border: 1px solid var(--glass-border);
+    border-radius: 999px; padding: 6px 13px; font-size: 11.5px; color: var(--muted);
+    backdrop-filter: blur(10px);
+  }
+  .token i { width: 14px; height: 14px; border-radius: 5px; display: inline-block; }
+
+  /* ============ 屏幕网格 ============ */
+  .grid {
+    max-width: 1640px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 26px;
+  }
+  .screen-wrap { display: flex; flex-direction: column; gap: 10px; }
+  .screen-label { font-size: 13px; color: var(--muted); font-weight: 600; padding-left: 4px; }
+  .screen-label b { color: var(--text); margin-right: 8px; }
+
+  /* ============ 手机横屏框架 ============ */
+  .phone {
+    width: 100%; aspect-ratio: 20 / 9.6;
+    border-radius: 26px;
+    border: 1px solid rgba(255,255,255,.18);
+    box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 6px rgba(0,0,0,.35),
+                0 0 42px rgba(167,139,250,.14);
+    overflow: hidden; position: relative;
+    background:
+      radial-gradient(120% 90% at 12% 0%, rgba(244,114,182,.16), transparent 55%),
+      radial-gradient(110% 90% at 88% 100%, rgba(139,92,246,.20), transparent 55%),
+      linear-gradient(150deg, #191233 0%, #221644 60%, #1a1138 100%);
+  }
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(14px);
+    border-radius: 16px;
+  }
+  .grad-chip {
+    background: var(--grad);
+    box-shadow: 0 4px 18px rgba(167,139,250,.45);
+    color: #fff;
+  }
+
+  /* ============ 通用顶栏 ============ */
+  .topbar {
+    position: absolute; top: 10px; left: 12px; right: 12px;
+    display: flex; align-items: center; gap: 8px;
+    z-index: 5;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--glass); border: 1px solid var(--glass-border);
+    backdrop-filter: blur(12px);
+    border-radius: 999px; padding: 6px 13px;
+    font-size: 11px; color: var(--text); white-space: nowrap;
+  }
+  .pill.accent { background: var(--grad-soft); border-color: rgba(244,114,182,.4); }
+  .pill.danger { color: var(--danger); border-color: rgba(251,113,133,.45); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+  .dot.idle { background: var(--muted); box-shadow: none; }
+
+  /* 模式切换条 */
+  .switcher { display: flex; gap: 3px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 3px; }
+  .switcher span { padding: 4px 11px; border-radius: 999px; font-size: 10.5px; color: var(--muted); }
+  .switcher span.on { background: var(--grad); color: #fff; font-weight: 700; box-shadow: 0 2px 10px rgba(167,139,250,.4); }
+
+  /* ============ ① 主页 ============ */
+  .home { padding: 58px 30px 20px; display: flex; flex-direction: column; height: 100%; }
+  .home-hero { display: flex; align-items: flex-end; justify-content: space-between; }
+  .logo { font-size: 30px; font-weight: 900; letter-spacing: 2px;
+    background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .logo small { font-size: 11px; letter-spacing: 3px; color: var(--muted); -webkit-text-fill-color: var(--muted); display: block; margin-top: 2px; font-weight: 500; }
+  .home-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .mode-card {
+    border-radius: 22px; padding: 18px 20px;
+    background: var(--glass); border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px);
+    display: flex; flex-direction: column; justify-content: space-between;
+    position: relative; overflow: hidden;
+    transition: all .2s;
+  }
+  .mode-card::before {
+    content: ""; position: absolute; inset: 0;
+    background: var(--grad-soft); opacity: 0; transition: opacity .2s;
+  }
+  .mode-card:hover::before { opacity: 1; }
+  .mode-card:hover { transform: translateY(-3px); box-shadow: 0 14px 34px rgba(167,139,250,.22); }
+  .mode-card > * { position: relative; }
+  .icon-chip {
+    width: 46px; height: 46px; border-radius: 15px;
+    display: flex; align-items: center; justify-content: center; font-size: 23px;
+  }
+  .mode-card h3 { font-size: 16.5px; font-weight: 800; margin-top: 12px; }
+  .mode-card p { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+  .mode-card .arrow {
+    position: absolute; right: 16px; bottom: 16px;
+    font-size: 13px; color: var(--pink); font-weight: 800; opacity: .8;
+  }
+  .home-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+  .btn-grad {
+    background: var(--grad); color: #fff; font-weight: 800; font-size: 12.5px;
+    border: none; border-radius: 999px; padding: 10px 26px;
+    box-shadow: 0 6px 22px rgba(167,139,250,.45);
+  }
+  .foot-tip { font-size: 10.5px; color: var(--muted); }
+
+  /* ============ ② 手柄 ============ */
+  .pad { padding: 50px 16px 12px; height: 100%; display: flex; flex-direction: column; }
+  .pad-body { flex: 1; display: grid; grid-template-columns: 1fr 1.05fr 1fr; gap: 10px; }
+  .pad-col { display: flex; flex-direction: column; gap: 8px; justify-content: space-between; }
+
+  .joystick {
+    width: 108px; height: 108px; border-radius: 50%;
+    margin: 0 auto;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.14), rgba(255,255,255,.04) 60%);
+    border: 1px solid rgba(255,255,255,.2);
+    box-shadow: inset 0 3px 14px rgba(0,0,0,.5), 0 6px 20px rgba(0,0,0,.35);
+    position: relative;
+    backdrop-filter: blur(8px);
+  }
+  .joystick::after {
+    content: ""; position: absolute; inset: 26%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.2), rgba(255,255,255,.06));
+    border: 1px solid rgba(255,255,255,.25);
+    box-shadow: 0 4px 14px rgba(0,0,0,.4), 0 0 16px rgba(244,114,182,.25);
+  }
+  .joystick.left::after { background: radial-gradient(circle at 35% 30%, rgba(244,114,182,.5), rgba(244,114,182,.12)); }
+  .joystick.right::after { background: radial-gradient(circle at 35% 30%, rgba(103,232,249,.5), rgba(103,232,249,.12)); }
+
+  .dpad { width: 96px; height: 96px; margin: 0 auto; position: relative; }
+  .dpad i {
+    position: absolute; background: var(--glass); border: 1px solid var(--glass-border);
+    border-radius: 9px; backdrop-filter: blur(8px);
+  }
+  .dpad .u { left: 33%; top: 0; width: 34%; height: 36%; border-radius: 10px 10px 4px 4px; }
+  .dpad .d { left: 33%; bottom: 0; width: 34%; height: 36%; border-radius: 4px 4px 10px 10px; }
+  .dpad .l { top: 33%; left: 0; height: 34%; width: 36%; border-radius: 10px 4px 4px 10px; }
+  .dpad .r { top: 33%; right: 0; height: 34%; width: 36%; border-radius: 4px 10px 10px 4px; }
+  .dpad .c { left: 36%; top: 36%; width: 28%; height: 28%; background: rgba(255,255,255,.03); }
+
+  .abxy { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 30px); gap: 3px; margin: 0 auto; }
+  .abxy i {
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; font-style: normal; font-size: 11px; font-weight: 800; color: #fff;
+  }
+  .abxy .y { grid-column: 2; grid-row: 1; background: rgba(250,204,21,.2); border: 1px solid rgba(250,204,21,.5); color: #facc15; }
+  .abxy .x { grid-column: 1; grid-row: 2; background: rgba(96,165,250,.2); border: 1px solid rgba(96,165,250,.5); color: #60a5fa; }
+  .abxy .b { grid-column: 3; grid-row: 2; background: rgba(251,113,133,.2); border: 1px solid rgba(251,113,133,.5); color: #fb7185; }
+  .abxy .a { grid-column: 2; grid-row: 3; background: rgba(74,222,128,.2); border: 1px solid rgba(74,222,128,.5); color: #4ade80; }
+
+  .shoulders { display: flex; gap: 8px; justify-content: center; }
+  .trigger {
+    flex: 1; max-width: 86px; padding: 7px 0; text-align: center;
+    font-size: 10.5px; font-weight: 700; color: var(--text);
+    background: var(--glass); border: 1px solid var(--glass-border);
+    border-radius: 12px; backdrop-filter: blur(10px);
+  }
+  .trigger small { display: block; font-size: 8.5px; color: var(--muted); font-weight: 500; margin-top: 1px; }
+  .trigger.lt { border-color: rgba(244,114,182,.4); }
+  .trigger.rt { border-color: rgba(103,232,249,.4); }
+
+  .pad-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  .sys-btn {
+    padding: 5px 16px; border-radius: 999px; font-size: 10px; color: var(--muted);
+    background: var(--glass); border: 1px solid var(--glass-border); backdrop-filter: blur(8px);
+  }
+  .xbox-btn {
+    width: 44px; height: 44px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 18px;
+    background: var(--grad-soft); border: 1px solid rgba(244,114,182,.45);
+    box-shadow: 0 0 18px rgba(244,114,182,.3);
+  }
+
+  /* ============ ③ 触控板 ============ */
+  .touch { height: 100%; padding: 50px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .touch-surface {
+    flex: 1; border-radius: 20px;
+    background: var(--glass); border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    position: relative;
+  }
+  .touch-surface::before {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 74px; height: 74px; transform: translate(-50%, -50%);
+    border-radius: 50%; border: 1.5px dashed rgba(167,139,250,.4);
+    background: radial-gradient(circle, rgba(167,139,250,.14), transparent 70%);
+  }
+  .touch-title { font-size: 20px; font-weight: 800; color: rgba(243,240,255,.9); }
+  .touch-hint { font-size: 11px; color: var(--muted); }
+  .touch-legend { display: flex; gap: 8px; justify-content: center; }
+  .legend-tag {
+    font-size: 10px; color: var(--muted); padding: 5px 12px;
+    background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 999px;
+  }
+  .legend-tag b { color: var(--text); font-weight: 700; }
+
+  /* ============ ④ 键盘 ============ */
+  .kb { padding: 50px 14px 10px; height: 100%; display: flex; flex-direction: column; gap: 7px; }
+  .kb-body { flex: 1; display: grid; grid-template-columns: 1.15fr .85fr; gap: 10px; }
+  .kb-col { display: flex; flex-direction: column; gap: 5px; }
+  .kb-row { flex: 1; display: flex; gap: 5px; }
+  .key {
+    flex: 1; border-radius: 10px;
+    background: var(--glass); border: 1px solid var(--glass-border);
+    backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; color: var(--text);
+  }
+  .key.mod.on { background: var(--grad); color: #fff; box-shadow: 0 2px 12px rgba(167,139,250,.4); border-color: transparent; }
+  .key.w15 { flex: 1.5; }
+  .key.w22 { flex: 2.2; }
+  .key.small { font-size: 10px; color: var(--muted); font-weight: 600; }
+  .key.cad { color: var(--danger); border-color: rgba(251,113,133,.45); font-size: 10px; }
+  .kb-row s { display: block; }
+
+  .kb-foot { font-size: 9.5px; color: var(--muted); text-align: center; }
+
+  /* ============ 对比说明 ============ */
+  .notes {
+    max-width: 1640px; margin: 30px auto 0;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+  }
+  .note {
+    background: var(--glass); border: 1px solid var(--glass-border);
+    border-radius: 16px; padding: 16px 18px; backdrop-filter: blur(10px);
+  }
+  .note h4 { font-size: 13px; font-weight: 800; margin-bottom: 8px; }
+  .note h4 em { font-style: normal; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .note p { font-size: 11.5px; color: var(--muted); line-height: 1.75; }
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>PhonePad UI 重设计 · 玻璃拟态方案</h1>
+  <p>深紫夜幕基底 + 粉紫渐变强调色 + 磨砂玻璃卡片。四个页面完整重设计：主页三卡片、Xbox 手柄、全屏触控板、屏幕键盘。</p>
+  <div class="tokens">
+    <div class="token"><i style="background:linear-gradient(135deg,#f472b6,#8b5cf6)"></i>主渐变 #F472B6 → #8B5CF6</div>
+    <div class="token"><i style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25)"></i>玻璃面 rgba(255,255,255,.07)</div>
+    <div class="token"><i style="background:#67e8f9"></i>辅助青 #67E8F9</div>
+    <div class="token"><i style="background:#fb7185"></i>警示/断开 #FB7185</div>
+    <div class="token"><i style="background:#191233"></i>基底 #191233</div>
+  </div>
+</div>
+
+<div class="grid">
+
+  <!-- ① 主页 -->
+  <div class="screen-wrap">
+    <div class="screen-label"><b>① 主页</b>三形态卡片 + 连接状态 + 断开连接</div>
+    <div class="phone">
+      <div class="topbar">
+        <div class="pill"><span class="dot"></span>已连接：MacBook Pro</div>
+        <span style="flex:1"></span>
+        <div class="pill danger">⏏ 断开连接</div>
+        <div class="pill">📳 震动</div>
+      </div>
+      <div class="home">
+        <div class="home-hero">
+          <div class="logo">PhonePad<small>BLUETOOTH HID SUITE</small></div>
+          <div class="pill accent">🔋 蓝牙已开启 · 可被发现 240s</div>
+        </div>
+        <div class="home-grid">
+          <div class="mode-card">
+            <div class="icon-chip grad-chip">🎮</div>
+            <div>
+              <h3>游戏手柄</h3>
+              <p>Xbox 布局<br>摇杆 · 十字键 · 扳机</p>
+            </div>
+            <span class="arrow">→</span>
+          </div>
+          <div class="mode-card">
+            <div class="icon-chip grad-chip">🖱</div>
+            <div>
+              <h3>触控板</h3>
+              <p>全屏手势<br>光标 · 滚轮 · 拖拽</p>
+            </div>
+            <span class="arrow">→</span>
+          </div>
+          <div class="mode-card">
+            <div class="icon-chip grad-chip">⌨️</div>
+            <div>
+              <h3>键盘</h3>
+              <p>屏幕 QWERTY<br>方向键 · 组合键</p>
+            </div>
+            <span class="arrow">→</span>
+          </div>
+        </div>
+        <div class="home-foot">
+          <span class="foot-tip">App 保持前台即可维持连接 · 切换形态无需重新配对*</span>
+          <button class="btn-grad">重新扫描设备</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 手柄 -->
+  <div class="screen-wrap">
+    <div class="screen-label"><b>② 手柄</b>玻璃按钮 + 粉/青双色摇杆环</div>
+    <div class="phone">
+      <div class="topbar">
+        <div class="pill"><span class="dot"></span>已连接 MacBook Pro</div>
+        <span style="flex:1"></span>
+        <div class="switcher"><span>🎮 手柄</span><span>🖱 触控板</span><span>⌨️ 键盘</span></div>
+        <div class="pill">≡</div>
+      </div>
+      <div class="pad">
+        <div class="pad-body">
+          <div class="pad-col">
+            <div class="joystick left"></div>
+            <div class="dpad"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><i class="c"></i></div>
+          </div>
+          <div class="pad-center">
+            <div class="shoulders">
+              <div class="trigger lt">LT<small>左扳机</small></div>
+              <div class="trigger">LB<small>左肩键</small></div>
+              <div class="trigger">RB<small>右肩键</small></div>
+              <div class="trigger rt">RT<small>右扳机</small></div>
+            </div>
+            <div class="xbox-btn">✕</div>
+            <div style="display:flex;gap:8px">
+              <div class="sys-btn">VIEW</div>
+              <div class="sys-btn">MENU</div>
+            </div>
+          </div>
+          <div class="pad-col">
+            <div class="abxy"><i class="y">Y</i><i class="x">X</i><i class="b">B</i><i class="a">A</i></div>
+            <div class="joystick right"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 触控板 -->
+  <div class="screen-wrap">
+    <div class="screen-label"><b>③ 触控板</b>全屏玻璃手势面 + 悬浮顶栏</div>
+    <div class="phone">
+      <div class="topbar">
+        <div class="pill">← 主页</div>
+        <div class="switcher"><span>🎮 手柄</span><span class="on">🖱 触控板</span><span>⌨️ 键盘</span></div>
+        <span style="flex:1"></span>
+        <div class="pill"><span class="dot"></span>已连接</div>
+        <div class="pill">📳</div>
+      </div>
+      <div class="touch">
+        <div class="touch-surface">
+          <div class="touch-title">触控板</div>
+          <div class="touch-hint">手指在此区域滑动即可控制电脑光标</div>
+        </div>
+        <div class="touch-legend">
+          <div class="legend-tag"><b>单指</b> 移动光标 · 点按左键</div>
+          <div class="legend-tag"><b>双指</b> 滚轮 · 点按右键</div>
+          <div class="legend-tag"><b>长按</b> 拖拽窗口/选中</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ④ 键盘 -->
+  <div class="screen-wrap">
+    <div class="screen-label"><b>④ 键盘</b>玻璃按键的屏幕 QWERTY</div>
+    <div class="phone">
+      <div class="topbar">
+        <div class="pill">← 主页</div>
+        <div class="switcher"><span>🎮 手柄</span><span>🖱 触控板</span><span class="on">⌨️ 键盘</span></div>
+        <span style="flex:1"></span>
+        <div class="pill"><span class="dot"></span>已连接</div>
+        <div class="pill">📳</div>
+      </div>
+      <div class="kb">
+        <div class="kb-body">
+          <div class="kb-col">
+            <div class="kb-row"><i class="key small">1</i><i class="key small">2</i><i class="key small">3</i><i class="key small">4</i><i class="key small">5</i><i class="key small">6</i><i class="key small">7</i><i class="key small">8</i><i class="key small">9</i><i class="key small">0</i><i class="key small">-</i><i class="key small">=</i></div>
+            <div class="kb-row"><i class="key">Q</i><i class="key">W</i><i class="key">E</i><i class="key">R</i><i class="key">T</i><i class="key">Y</i><i class="key">U</i><i class="key">I</i><i class="key">O</i><i class="key">P</i><i class="key small">[</i><i class="key small">]</i></div>
+            <div class="kb-row"><s style="flex:.5"></s><i class="key">A</i><i class="key">S</i><i class="key">D</i><i class="key">F</i><i class="key">G</i><i class="key">H</i><i class="key">J</i><i class="key">K</i><i class="key">L</i><i class="key small">;</i><i class="key small">'</i><s style="flex:.5"></s></div>
+            <div class="kb-row"><s style="flex:1"></s><i class="key">Z</i><i class="key">X</i><i class="key">C</i><i class="key">V</i><i class="key">B</i><i class="key">N</i><i class="key">M</i><i class="key small">,</i><i class="key small">.</i><i class="key small">/</i><s style="flex:1"></s></div>
+            <div class="kb-row"><i class="key cad w15">Ctrl+Alt+Del</i><i class="key">⌫</i><i class="key w15">Enter</i><i class="key w22">Space</i></div>
+          </div>
+          <div class="kb-col">
+            <div class="kb-row"><i class="key mod">Ctrl</i><i class="key mod">Alt</i><i class="key mod on">Shift</i><i class="key mod">Win</i></div>
+            <div class="kb-row"><i class="key small">Esc</i><i class="key small">Tab</i><i class="key small">Caps</i><i class="key small">Del</i></div>
+            <div class="kb-row"><i class="key">←</i><i class="key">↑</i><i class="key">↓</i><i class="key">→</i></div>
+          </div>
+        </div>
+        <div class="kb-foot">Shift 锁定中（紫色高亮）· 字母大写、标点上档 · 直发 HID 键码不依赖输入法</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="note">
+    <h4><em>视觉语言</em></h4>
+    <p>告别 Xbox 纯黑绿硬朗风：深紫夜幕基底营造氛围，粉→紫主渐变贯穿按钮/高亮/图标，辅以青色区分右摇杆等次级元素；所有面板和按键统一磨砂玻璃材质 + 细描边，层次靠透明度和发光而不是实色填充。</p>
+  </div>
+  <div class="note">
+    <h4><em>交互统一</em></h4>
+    <p>顶栏结构四个页面完全一致（主页 / 切换条 / 状态 / 震动），切换条当前态用渐变胶囊高亮；状态点常亮绿=已连接，灰=未连接；警示与断开统一玫红色，与主渐变拉开语义距离。</p>
+  </div>
+  <div class="note">
+    <h4><em>落地说明</em></h4>
+    <p>HTML 中的 backdrop-filter 玻璃效果在 Compose 里用半透明白 + 轻描边即可近似实现（无需真实模糊）；渐变用 Brush.linearGradient。确认方案后我按此直接改 Compose 主题与各 Screen 配色。</p>
+  </div>
+</div>
+
+</body>
+</html>

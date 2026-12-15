@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,18 +30,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abeing.phonepad.hid.BluetoothHidController
+import com.abeing.phonepad.hid.HidMode
 import com.abeing.phonepad.hid.HidStatus
 
 /**
@@ -52,6 +58,7 @@ fun HomeScreen(
     controller: BluetoothHidController,
     onStartGamepad: () -> Unit,
     onStartTouchpad: () -> Unit,
+    onStartKeyboard: () -> Unit,
 ) {
     val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
     val startHid = rememberHidStartAction(controller)
@@ -108,7 +115,7 @@ fun HomeScreen(
             if (!connected) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
-                    onClick = { startHid() },
+                    onClick = { startHid(null) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = XboxGreen,
                         contentColor = Color.White
@@ -116,6 +123,24 @@ fun HomeScreen(
                     shape = RoundedCornerShape(24.dp)
                 ) {
                     Text("启动 / 授权蓝牙")
+                }
+            } else {
+                // 已连接：显示主动断开按钮（注册保持，断开后主机重连无需重新注册）
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = { controller.disconnect() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color(0xFFE5484D)
+                    ),
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.border(
+                        1.dp,
+                        Color(0xFFE5484D).copy(alpha = 0.6f),
+                        RoundedCornerShape(24.dp)
+                    )
+                ) {
+                    Text("断开连接")
                 }
             }
 
@@ -132,14 +157,30 @@ fun HomeScreen(
                     subtitle = "Xbox 布局 · 摇杆 / 十字键 / 扳机",
                     glyph = "🎮",
                     modifier = Modifier.weight(1f),
-                    onClick = onStartGamepad
+                    onClick = {
+                        onStartGamepad()
+                        startHid(HidMode.GAMEPAD)
+                    }
                 )
                 ModeCard(
                     title = "触控板",
                     subtitle = "光标 / 滚轮 / 左右键 / 拖拽",
                     glyph = "🖱",
                     modifier = Modifier.weight(1f),
-                    onClick = onStartTouchpad
+                    onClick = {
+                        onStartTouchpad()
+                        startHid(HidMode.TOUCHPAD)
+                    }
+                )
+                ModeCard(
+                    title = "键盘",
+                    subtitle = "打字 / 方向键 / 组合键",
+                    glyph = "⌨️",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onStartKeyboard()
+                        startHid(HidMode.KEYBOARD)
+                    }
                 )
             }
         }
@@ -185,14 +226,71 @@ private fun ModeCard(
 }
 
 /**
- * 共享的「授权 + 可被发现 + 启动 HID」动作。
- *  - Android 12+：先请求 BLUETOOTH_CONNECT/SCAN，授权后弹系统「可被发现」
- *  - Android 11 及以下：直接弹「可被发现」
- *  - 可被发现只影响电脑搜索到手机，注册 HID 仍在前台完成
+ * 三形态快速切换条：手柄 / 触控板 / 键盘。
+ * 各模式页顶栏使用，点击非当前形态直接切换（switchMode + 导航），无需回主页。
  */
 @Composable
-internal fun rememberHidStartAction(controller: BluetoothHidController): () -> Unit {
+internal fun ModeSwitcher(
+    current: HidMode,
+    onSelect: (HidMode) -> Unit,
+) {
+    data class Item(val mode: HidMode, val glyph: String, val label: String)
+    val items = listOf(
+        Item(HidMode.GAMEPAD, "🎮", "手柄"),
+        Item(HidMode.TOUCHPAD, "🖱", "触控板"),
+        Item(HidMode.KEYBOARD, "⌨️", "键盘"),
+    )
+    Row(
+        modifier = Modifier
+            .background(Color(0xFF171B1E), RoundedCornerShape(18.dp))
+            .border(1.dp, XboxGreenLite.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { item ->
+            val selected = item.mode == current
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(
+                        if (selected) Brush.verticalGradient(listOf(XboxGreen, Color(0xFF0C5E0C)))
+                        else SolidColor(Color.Transparent)
+                    )
+                    .clickable { if (!selected) onSelect(item.mode) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = item.glyph, fontSize = 12.sp)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = item.label,
+                        color = if (selected) Color.White else Color(0xFF9AA29D),
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 共享的「授权 + 可被发现 + 启动 HID」动作，返回 lambda 参数为待激活形态：
+ *  - mode == null：仅授权并启动（保持当前形态，手动「启动」按钮用）
+ *  - mode != null：授权链路走完后 switchMode(mode) 再启动（主页卡片选择形态用）
+ *  - 首次使用（从未注册过）会弹系统「可被发现」窗方便电脑配对；注册过则静默直接启动
+ */
+@Composable
+internal fun rememberHidStartAction(controller: BluetoothHidController): (HidMode?) -> Unit {
     val context = LocalContext.current
+    // 待激活形态：授权弹窗关闭后再 switchMode + start，避免注册了错误形态
+    var pendingMode by remember { mutableStateOf<HidMode?>(null) }
+
+    fun proceed(mode: HidMode?) {
+        if (mode != null) controller.switchMode(mode)
+        controller.start()
+    }
 
     val discoverableLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -203,7 +301,8 @@ internal fun rememberHidStartAction(controller: BluetoothHidController): () -> U
         } else {
             Toast.makeText(context, "未开启可被发现，电脑可能搜不到手机", Toast.LENGTH_LONG).show()
         }
-        controller.start()
+        proceed(pendingMode)
+        pendingMode = null
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -219,32 +318,45 @@ internal fun rememberHidStartAction(controller: BluetoothHidController): () -> U
                     }
                 )
             } else {
+                pendingMode = null
                 Toast.makeText(context, "请先开启手机蓝牙", Toast.LENGTH_SHORT).show()
             }
         } else {
+            pendingMode = null
             Toast.makeText(context, "需要蓝牙权限才能模拟外设", Toast.LENGTH_SHORT).show()
         }
     }
 
-    return {
+    return { mode ->
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE)
                 as? android.bluetooth.BluetoothManager)?.adapter
+        val hasPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
         when {
             adapter?.isEnabled != true ->
                 Toast.makeText(context, "请先开启手机蓝牙", Toast.LENGTH_SHORT).show()
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            !hasPerm -> {
+                pendingMode = mode
                 permissionLauncher.launch(
                     arrayOf(
                         Manifest.permission.BLUETOOTH_CONNECT,
                         Manifest.permission.BLUETOOTH_SCAN
                     )
                 )
-            else ->
+            }
+            mode == null || controller.hasRegisteredBefore ->
+                // 手动启动按钮，或本进程已注册过（退后台被系统注销等）：直接启动，不再弹可被发现
+                proceed(mode)
+            else -> {
+                // 首次使用：弹「可被发现」方便电脑搜索配对
+                pendingMode = mode
                 discoverableLauncher.launch(
                     Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
                         putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
                     }
                 )
+            }
         }
     }
 }

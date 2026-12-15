@@ -28,8 +28,8 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-/** HID 设备形态：手柄 / 触控板（鼠标）。切换时注销当前注册并以新描述符重注册。 */
-enum class HidMode { GAMEPAD, TOUCHPAD }
+/** HID 设备形态：手柄 / 触控板（鼠标）/ 键盘。切换时注销当前注册并以新描述符重注册。 */
+enum class HidMode { GAMEPAD, TOUCHPAD, KEYBOARD }
 
 /** HID 连接状态，UI 据此展示不同的提示。 */
 sealed interface HidStatus {
@@ -88,6 +88,10 @@ class BluetoothHidController(private val context: Context) {
     private var watchdogJob: Job? = null
     private var registerAttempts = 0
 
+    /** 本次进程内是否成功注册过（用于判断是否还需要弹「可被发现」窗）。 */
+    var hasRegisteredBefore = false
+        private set
+
     // ---- 触控板（鼠标）输入累积 ----
     private val mouseLock = Any()
     private var mouseLeft = false
@@ -142,6 +146,41 @@ class BluetoothHidController(private val context: Context) {
         }
     }
 
+    // ---- 键盘输入：事件队列（按下/抬起各为一个完整报告状态） ----
+    private val kbLock = Any()
+    private val kbQueue = ArrayDeque<KeyboardState>()
+
+    /**
+     * 键盘：发送一次完整的键盘事件序列。
+     * downState 为按下时的状态（含修饰键与按下的键码），upState 为抬起后的状态
+     * （通常保留仍被长按的修饰键、清空键码）。
+     */
+    fun sendKeyboardEvent(downState: KeyboardState, upState: KeyboardState) {
+        synchronized(kbLock) {
+            kbQueue.addLast(downState)
+            kbQueue.addLast(upState)
+        }
+    }
+
+    /** 键盘：长按型按键（Ctrl/Shift/Alt/Win）按下/抬起时更新修饰键状态。 */
+    fun sendKeyboardModifiers(modifiers: Int) {
+        synchronized(kbLock) {
+            kbQueue.addLast(KeyboardState(modifiers))
+        }
+    }
+
+    private fun pollKeyboard(): KeyboardState? {
+        synchronized(kbLock) {
+            return if (kbQueue.isEmpty()) null else kbQueue.removeFirst()
+        }
+    }
+
+    private fun clearKeyboardQueue() {
+        synchronized(kbLock) {
+            kbQueue.clear()
+        }
+    }
+
     @Volatile
     private var currentState: GamepadState = GamepadState()
 
@@ -184,6 +223,7 @@ class BluetoothHidController(private val context: Context) {
             watchdogJob?.cancel()
             if (registered) {
                 registerAttempts = 0
+                hasRegisteredBefore = true
                 _status.value = HidStatus.Registered
                 pluggedDevice?.let { onDeviceConnected(it) }
             } else {
@@ -284,10 +324,10 @@ class BluetoothHidController(private val context: Context) {
             _status.value = HidStatus.BluetoothOff
             return
         }
-        // 去重核心：已经注册成功或注册请求进行中，都不要再发起，否则第二次
-        // registerApp 会返回 false 并把状态误置为 Error，还会打断第一次的注册。
-        if (appRegistered || registrationPending) {
-            Log.w(TAG, "start: 已注册或注册中，跳过重复注册 (registered=$appRegistered, pending=$registrationPending)")
+        // 去重核心：已经注册成功、注册请求进行中、或模式切换注销进行中，都不要再发起，
+        // 否则第二次 registerApp 会打断第一次的注册/切换流程。
+        if (appRegistered || registrationPending || switchPending) {
+            Log.w(TAG, "start: 注册或切换进行中，跳过 (registered=$appRegistered, pending=$registrationPending, switch=$switchPending)")
             return
         }
         if (proxyAttached) {
@@ -298,6 +338,22 @@ class BluetoothHidController(private val context: Context) {
         _status.value = HidStatus.Registering
         val ok = adapter?.getProfileProxy(appContext, serviceListener, BluetoothProfile.HID_DEVICE) == true
         if (!ok) _status.value = HidStatus.Error
+    }
+
+    /**
+     * 主动断开与当前主机的 HID 连接（虚拟电缆由主机侧断开）。
+     * 断开后配对仍在，部分主机会自动重连；注册保持，无需重新注册。
+     */
+    @SuppressLint("MissingPermission")
+    fun disconnect() {
+        val device = connectedDevice ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !hasConnectPermission()) return
+        try {
+            hidDevice?.disconnect(device)
+            Log.w(TAG, "disconnect: 请求断开 $device")
+        } catch (e: Exception) {
+            Log.w(TAG, "disconnect 失败", e)
+        }
     }
 
     /** 主动注销（如退出手柄页面）。 */
@@ -346,13 +402,29 @@ class BluetoothHidController(private val context: Context) {
         _status.value = HidStatus.Registering
         registrationPending = true
         val isTouchpad = _mode.value == HidMode.TOUCHPAD
-        val descriptor =
-            if (isTouchpad) HidMouseDescriptor.DESCRIPTOR else HidReportDescriptor.DESCRIPTOR
+        val isKeyboard = _mode.value == HidMode.KEYBOARD
+        val descriptor = when (_mode.value) {
+            HidMode.TOUCHPAD -> HidMouseDescriptor.DESCRIPTOR
+            HidMode.KEYBOARD -> HidKeyboardDescriptor.DESCRIPTOR
+            else -> HidReportDescriptor.DESCRIPTOR
+        }
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            if (isTouchpad) "PhonePad Touchpad" else "PhonePad Gamepad",
-            if (isTouchpad) "Virtual Bluetooth touchpad (mouse)" else "Virtual Xbox-style game controller",
+            when (_mode.value) {
+                HidMode.TOUCHPAD -> "PhonePad Touchpad"
+                HidMode.KEYBOARD -> "PhonePad Keyboard"
+                else -> "PhonePad Gamepad"
+            },
+            when (_mode.value) {
+                HidMode.TOUCHPAD -> "Virtual Bluetooth touchpad (mouse)"
+                HidMode.KEYBOARD -> "Virtual Bluetooth keyboard"
+                else -> "Virtual Xbox-style game controller"
+            },
             "PhonePad",
-            if (isTouchpad) BluetoothHidDevice.SUBCLASS1_MOUSE else BluetoothHidDevice.SUBCLASS1_NONE,
+            when (_mode.value) {
+                HidMode.TOUCHPAD -> BluetoothHidDevice.SUBCLASS1_MOUSE
+                HidMode.KEYBOARD -> BluetoothHidDevice.SUBCLASS1_KEYBOARD
+                else -> BluetoothHidDevice.SUBCLASS1_NONE
+            },
             descriptor
         )
         // Qos 传 null 由系统使用默认值（文档允许）
@@ -458,6 +530,27 @@ class BluetoothHidController(private val context: Context) {
                                 delay(MOUSE_IDLE_DELAY_MS)
                             }
                         }
+                        HidMode.KEYBOARD -> {
+                            // 事件驱动：UI 入队「按下→抬起」事件序列，逐个发送；
+                            // 队列空则低频待机。发送失败丢弃该帧即可（下一事件自愈）。
+                            val state = pollKeyboard()
+                            if (state != null) {
+                                val ok = hid.sendReport(
+                                    device,
+                                    HidKeyboardDescriptor.REPORT_ID,
+                                    state.toReport()
+                                )
+                                Log.d(
+                                    TAG,
+                                    "kb report: mods=0x${state.modifiers.toString(16)}, " +
+                                        "keys=${state.keys.joinToString(",") { "0x${it.toString(16)}" }}, ok=$ok"
+                                )
+                                if (!ok) Log.w(TAG, "sendReport(keyboard) 失败：主机可能已断开或协议栈异常")
+                                delay(KEY_ACTIVE_DELAY_MS)
+                            } else {
+                                delay(KEY_IDLE_DELAY_MS)
+                            }
+                        }
                     }
                 } else {
                     delay(GAMEPAD_SEND_INTERVAL_MS)
@@ -471,6 +564,8 @@ class BluetoothHidController(private val context: Context) {
         sendJob = null
         // 断连/切模式后主机侧状态未知，下次连接强制先发一份当前状态
         lastSentMouseState = null
+        // 清掉残留的键盘事件队列，避免重连后把旧按键倾倒给主机
+        clearKeyboardQueue()
     }
 
     companion object {
@@ -484,6 +579,12 @@ class BluetoothHidController(private val context: Context) {
 
         /** 鼠标模式无变化时的待机轮询间隔。 */
         private const val MOUSE_IDLE_DELAY_MS = 15L
+
+        /** 键盘模式有事件时的发送间隔（事件驱动，节流防刷爆蓝牙通道）。 */
+        private const val KEY_ACTIVE_DELAY_MS = 4L
+
+        /** 键盘模式队列空时的待机轮询间隔。 */
+        private const val KEY_IDLE_DELAY_MS = 20L
 
         /** 注册看门狗超时：超过该时间未收到系统回调即判定本次注册无响应。 */
         private const val REGISTER_TIMEOUT_MS = 6_000L
