@@ -31,6 +31,31 @@ import kotlin.math.roundToInt
 /** HID 设备形态：手柄 / 触控板（鼠标）/ 键盘。切换时注销当前注册并以新描述符重注册。 */
 enum class HidMode { GAMEPAD, TOUCHPAD, KEYBOARD }
 
+/** UI 侧的形态短名（注意：PPT 遥控复用键盘描述符，实际生效描述符以 [DescriptorInfo] 为准）。 */
+val HidMode.displayName: String
+    get() = when (this) {
+        HidMode.GAMEPAD -> "手柄"
+        HidMode.TOUCHPAD -> "触控板"
+        HidMode.KEYBOARD -> "键盘"
+    }
+
+/**
+ * 当前在蓝牙上真实生效的 HID 描述符信息。
+ * 只在系统回调确认注册成功后更新，注销后清空——UI 显示它即等于显示
+ * 电脑侧实际看到/正在使用的设备与报告格式。
+ */
+data class DescriptorInfo(
+    val mode: HidMode,
+    val sdpName: String,      // 主机蓝牙列表里看到的设备名，如 "PhonePad Gamepad"
+    val descriptorSize: Int,  // 描述符字节数
+    val reportId: Int,        // 报告 ID
+    val reportSize: Int,      // 报告字节数
+) {
+    /** 紧凑展示：如 "手柄(Report 1 · 10B)"。 */
+    val shortLabel: String
+        get() = "${mode.displayName}(Report $reportId · ${reportSize}B)"
+}
+
 /** HID 连接状态，UI 据此展示不同的提示。 */
 sealed interface HidStatus {
     data object Idle : HidStatus
@@ -77,6 +102,15 @@ class BluetoothHidController(private val context: Context) {
     // 当前设备形态。注册时以该值为准选择描述符与 SDP 信息。
     private val _mode = MutableStateFlow(HidMode.GAMEPAD)
     val mode: StateFlow<HidMode> = _mode.asStateFlow()
+
+    // 本次 registerApp 使用的描述符信息（发出注册请求时记录）。
+    @Volatile
+    private var pendingDescriptorInfo: DescriptorInfo? = null
+
+    // 蓝牙上真实生效的描述符：仅在 onAppStatusChanged(registered=true) 后更新，
+    // 注销/断开/停止时清空。UI 以它为准展示"电脑现在到底看到的是什么设备"。
+    private val _activeDescriptor = MutableStateFlow<DescriptorInfo?>(null)
+    val activeDescriptor: StateFlow<DescriptorInfo?> = _activeDescriptor.asStateFlow()
 
     // 模式切换：注销完成后（onAppStatusChanged registered=false）以此标志触发重注册。
     @Volatile
@@ -206,6 +240,7 @@ class BluetoothHidController(private val context: Context) {
             hidDevice = null
             appRegistered = false
             registrationPending = false
+            _activeDescriptor.value = null
             stopSending()
             if (_status.value !is HidStatus.Unsupported && _status.value !is HidStatus.PermissionDenied) {
                 _status.value = HidStatus.Idle
@@ -224,11 +259,15 @@ class BluetoothHidController(private val context: Context) {
             if (registered) {
                 registerAttempts = 0
                 hasRegisteredBefore = true
+                // 注册确认：此刻蓝牙上生效的就是本次请求的描述符
+                _activeDescriptor.value = pendingDescriptorInfo
+                Log.w(TAG, "onAppStatusChanged: 描述符生效 ${_activeDescriptor.value?.shortLabel}")
                 _status.value = HidStatus.Registered
                 pluggedDevice?.let { onDeviceConnected(it) }
             } else {
                 stopSending()
                 connectedDevice = null
+                _activeDescriptor.value = null
                 if (switchPending) {
                     // 模式切换：注销完成。先稍等协议栈清理旧 SDP 记录，
                     // 立即重注册在部分机型上会被静默吞掉（回调永不来）。
@@ -367,6 +406,7 @@ class BluetoothHidController(private val context: Context) {
         registrationPending = false
         switchPending = false
         registerAttempts = 0
+        _activeDescriptor.value = null
         if (hasConnectPermission()) {
             hidDevice?.unregisterApp()
         }
@@ -408,12 +448,30 @@ class BluetoothHidController(private val context: Context) {
             HidMode.KEYBOARD -> HidKeyboardDescriptor.DESCRIPTOR
             else -> HidReportDescriptor.DESCRIPTOR
         }
+        val sdpName = when (_mode.value) {
+            HidMode.TOUCHPAD -> "PhonePad Touchpad"
+            HidMode.KEYBOARD -> "PhonePad Keyboard"
+            else -> "PhonePad Gamepad"
+        }
+        val reportId = when (_mode.value) {
+            HidMode.TOUCHPAD -> HidMouseDescriptor.REPORT_ID
+            HidMode.KEYBOARD -> HidKeyboardDescriptor.REPORT_ID
+            else -> HidReportDescriptor.REPORT_ID
+        }
+        val reportSize = when (_mode.value) {
+            HidMode.TOUCHPAD -> HidMouseDescriptor.REPORT_SIZE
+            HidMode.KEYBOARD -> HidKeyboardDescriptor.REPORT_SIZE
+            else -> HidReportDescriptor.REPORT_SIZE
+        }
+        pendingDescriptorInfo = DescriptorInfo(
+            mode = _mode.value,
+            sdpName = sdpName,
+            descriptorSize = descriptor.size,
+            reportId = reportId,
+            reportSize = reportSize,
+        )
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            when (_mode.value) {
-                HidMode.TOUCHPAD -> "PhonePad Touchpad"
-                HidMode.KEYBOARD -> "PhonePad Keyboard"
-                else -> "PhonePad Gamepad"
-            },
+            sdpName,
             when (_mode.value) {
                 HidMode.TOUCHPAD -> "Virtual Bluetooth touchpad (mouse)"
                 HidMode.KEYBOARD -> "Virtual Bluetooth keyboard"

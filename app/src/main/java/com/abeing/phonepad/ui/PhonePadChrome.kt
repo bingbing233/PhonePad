@@ -49,6 +49,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.abeing.phonepad.hid.BluetoothHidController
+import com.abeing.phonepad.hid.DescriptorInfo
 import com.abeing.phonepad.hid.HidMode
 import com.abeing.phonepad.hid.HidStatus
 import com.abeing.phonepad.ui.theme.PadBackgroundBrush
@@ -102,6 +103,7 @@ fun PhonePadScaffold(
     val context = LocalContext.current
     val status by controller.status.collectAsState(initial = HidStatus.Idle)
     val hidMode by controller.mode.collectAsState(initial = HidMode.GAMEPAD)
+    val activeDescriptor by controller.activeDescriptor.collectAsState(initial = null)
     var isFullscreen by remember { mutableStateOf(false) }
     var pendingMode by remember { mutableStateOf<PadMode?>(null) }
     var suppress by remember { mutableStateOf(warningSuppressed(context)) }
@@ -150,6 +152,7 @@ fun PhonePadScaffold(
         TopBarContract(
             current = current,
             status = status,
+            descriptor = activeDescriptor,
             hapticEnabled = haptic.enabled,
             isFullscreen = isFullscreen,
             onToggleHaptic = { haptic.toggle() },
@@ -186,6 +189,7 @@ fun PhonePadScaffold(
 private fun TopBarContract(
     current: PadMode?,
     status: HidStatus,
+    descriptor: DescriptorInfo?,
     hapticEnabled: Boolean,
     isFullscreen: Boolean,
     onToggleHaptic: () -> Unit,
@@ -223,7 +227,7 @@ private fun TopBarContract(
         )
         ModeSwitcher(current = current, onSelect = onSelect)
         Box(modifier = Modifier.weight(1f))
-        StatusCapsule(status = status, onClick = onRequestStart)
+        StatusCapsule(status = status, descriptor = descriptor, onClick = onRequestStart)
         BlindKey(
             label = if (hapticEnabled) "震动 开" else "震动 关",
             modifier = Modifier.heightIn(min = 44.dp).widthIn(min = PadSpace.TouchMin),
@@ -273,22 +277,35 @@ internal fun ModeSwitcher(
     }
 }
 
-/** 四态连接状态胶囊：语义色 + 实心点 + 文案，主题渐变不进入。 */
+/** 四态连接状态胶囊：语义色 + 实心点 + 文案（附带当前真实生效的描述符），主题渐变不进入。 */
 @Composable
 internal fun StatusCapsule(
     status: HidStatus,
     modifier: Modifier = Modifier,
+    descriptor: DescriptorInfo? = null,
     onClick: () -> Unit = {},
 ) {
-    val (dotColor, text) = when (status) {
-        HidStatus.Idle -> PadColors.Idle to "尚未启动"
-        HidStatus.Unsupported -> PadColors.Danger to "设备不支持蓝牙 HID"
-        HidStatus.PermissionDenied -> PadColors.Warning to "缺少蓝牙权限"
-        HidStatus.BluetoothOff -> PadColors.Danger to "蓝牙未开启"
-        HidStatus.Registering -> PadColors.Warning to "正在注册 HID"
-        HidStatus.Registered -> PadColors.Warning to "已就绪，请在电脑蓝牙设置中配对"
-        is HidStatus.Connected -> PadColors.Success to "已连接：${status.deviceName}"
-        HidStatus.Error -> PadColors.Danger to "连接已断开"
+    val baseText = when (status) {
+        HidStatus.Idle -> "尚未启动"
+        HidStatus.Unsupported -> "设备不支持蓝牙 HID"
+        HidStatus.PermissionDenied -> "缺少蓝牙权限"
+        HidStatus.BluetoothOff -> "蓝牙未开启"
+        HidStatus.Registering -> "正在注册 HID"
+        HidStatus.Registered -> "已就绪，请在电脑蓝牙设置中配对"
+        is HidStatus.Connected -> "已连接：${status.deviceName}"
+        HidStatus.Error -> "连接已断开"
+    }
+    // 描述符已确认注册（或注册请求已发出）时，把"电脑当前看到的设备"亮出来
+    val text = if (descriptor != null) "$baseText · ${descriptor.shortLabel}" else baseText
+    val (dotColor, _) = when (status) {
+        HidStatus.Idle -> PadColors.Idle to ""
+        HidStatus.Unsupported -> PadColors.Danger to ""
+        HidStatus.PermissionDenied -> PadColors.Warning to ""
+        HidStatus.BluetoothOff -> PadColors.Danger to ""
+        HidStatus.Registering -> PadColors.Warning to ""
+        HidStatus.Registered -> PadColors.Warning to ""
+        is HidStatus.Connected -> PadColors.Success to ""
+        HidStatus.Error -> PadColors.Danger to ""
     }
     Row(
         modifier = modifier
