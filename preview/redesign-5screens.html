@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>PhonePad · 翠影玻璃 5 屏高保真稿</title>
+<style>
+:root{
+  --b-bg-base:#0B1A14;
+  --b-bg-raised:#10261C;
+  --b-bg-deep:#16382A;
+  --b-glass-fill:rgba(255,255,255,0.07);
+  --b-glass-border:rgba(255,255,255,0.16);
+  --b-control-solid:#21463A;
+  --b-control-solid-pressed:#2E5E4A;
+  --b-text-primary:#F0FBF4;
+  --b-text-secondary:#B7DBC8;
+  --b-brand-lite:#86EFAC;
+  --b-brand:#34D399;
+  --b-brand-deep:#0D9488;
+  --b-on-brand:#0B1A14;
+  --b-success:#6EE7A8;
+  --b-warning:#F0C674;
+  --b-danger:#FB7185;
+  --b-idle:#8FB3A2;
+  --b-key-y:#F0C674;
+  --b-key-x:#67B8E8;
+  --b-key-b:#FB7185;
+  --b-key-a:#A7F3D0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:linear-gradient(135deg,#0B1A14 0%,#10261C 55%,#16382A 100%);
+  background-attachment:fixed;
+  color:var(--b-text-primary);
+  font-family:"PingFang SC","Noto Sans SC",system-ui,sans-serif;
+  font-size:14px;line-height:1.45;
+  padding:32px 0 48px;
+}
+.wrap{max-width:1280px;min-width:960px;margin:0 auto;padding:0 24px}
+.grow{flex:1}
+.cap{font-size:11px;color:var(--b-text-secondary)}
+.glass{
+  background:var(--b-glass-fill);
+  border:1px solid var(--b-glass-border);
+  box-shadow:inset 0 1px 0 var(--b-glass-border),0 24px 60px rgba(0,0,0,0.45);
+  backdrop-filter:blur(18px);
+}
+.grad{
+  background:linear-gradient(135deg,#86EFAC 0%,#34D399 55%,#0D9488 100%);
+  color:var(--b-on-brand);
+}
+
+/* ---------- 文档层 ---------- */
+.hero{border-radius:26px;padding:32px;margin-bottom:24px}
+.hero h1{font-size:28px;font-weight:800;line-height:1.2;letter-spacing:0}
+.hero .sub{font-size:16px;color:var(--b-text-secondary);margin-top:8px}
+.hero .meta{font-size:12px;color:var(--b-text-secondary);margin-top:16px}
+.idx{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+.idx span{
+  font-size:12px;padding:8px 12px;border-radius:999px;
+  background:var(--b-control-solid);border:1px solid var(--b-glass-border);
+}
+.idx span.on{background:linear-gradient(135deg,#86EFAC 0%,#34D399 55%,#0D9488 100%);color:var(--b-on-brand);font-weight:600}
+.sec{margin-top:32px}
+.sec>h2{font-size:22px;font-weight:600;line-height:1.2;padding-bottom:12px;border-bottom:1px solid var(--b-glass-border)}
+.sec>.lead{font-size:14px;color:var(--b-text-secondary);margin-top:12px;max-width:900px}
+.panel{border-radius:20px;padding:20px;margin-top:16px}
+.panel h3{font-size:16px;font-weight:600;margin-bottom:12px}
+.contract{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.state-samples{display:flex;flex-direction:column;gap:8px}
+.status{
+  display:inline-flex;align-items:center;gap:8px;align-self:flex-start;
+  min-height:44px;padding:0 14px;border-radius:999px;font-size:12px;
+  background:var(--b-glass-fill);border:1px solid var(--b-glass-border);
+  cursor:pointer;user-select:none;
+}
+.dot{width:8px;height:8px;border-radius:999px;flex:0 0 8px;background:var(--b-idle)}
+.dot-ok{background:var(--b-success)}
+.dot-warn{background:var(--b-warning)}
+.dot-err{background:var(--b-danger)}
+.dot-idle{background:var(--b-idle)}
+.sheet{width:420px;border-radius:26px;padding:20px}
+.sheet .q{font-size:16px;font-weight:600;line-height:1.45}
+.sheet .acts{display:flex;gap:8px;margin-top:16px}
+.sheet .chk{font-size:11px;color:var(--b-text-secondary);margin-top:12px;display:flex;align-items:center;gap:8px}
+.sheet .box{width:14px;height:14px;border-radius:2px;border:1px solid var(--b-glass-border);background:var(--b-control-solid)}
+.redline{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 24px;font-size:12px;color:var(--b-text-secondary)}
+.redline div::before{content:"";display:inline-block;width:6px;height:6px;border-radius:999px;background:var(--b-brand);margin-right:8px;vertical-align:middle}
+
+/* ---------- 5 屏样机 ---------- */
+.screen-row{display:flex;gap:24px;align-items:flex-start;margin-top:24px}
+.screen-note{width:264px;flex:0 0 264px;padding-top:8px}
+.screen-note .no{font-size:11px;color:var(--b-brand);font-weight:600;letter-spacing:2px}
+.screen-note h3{font-size:22px;font-weight:600;line-height:1.2;margin-top:8px}
+.screen-note p{font-size:12px;color:var(--b-text-secondary);margin-top:12px}
+.screen-note ul{list-style:none;margin-top:16px}
+.screen-note li{font-size:12px;color:var(--b-text-secondary);padding:8px 0;border-top:1px solid var(--b-glass-border)}
+.screen-note li b{color:var(--b-text-primary);font-weight:600}
+.device{
+  width:720px;height:360px;flex:0 0 720px;
+  border-radius:20px;overflow:hidden;position:relative;
+  display:flex;flex-direction:column;
+  background:linear-gradient(135deg,#0B1A14 0%,#10261C 55%,#16382A 100%);
+  border:1px solid var(--b-glass-border);
+  box-shadow:0 24px 60px rgba(0,0,0,0.45);
+}
+.topbar{
+  height:56px;flex:0 0 56px;display:flex;align-items:center;gap:8px;padding:0 12px;
+  background:var(--b-glass-fill);border-bottom:1px solid var(--b-glass-border);
+  backdrop-filter:blur(18px);position:relative;z-index:5;
+}
+.tbtn,.sw,.ctrl,.key,.dir,.kface{
+  background:var(--b-control-solid);color:var(--b-text-primary);
+  border:1px solid var(--b-glass-border);border-radius:14px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:600;cursor:pointer;user-select:none;
+  box-shadow:0 6px 18px rgba(0,0,0,0.32);
+  transition:90ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tbtn{min-width:56px;height:44px;padding:0 12px;border-radius:14px}
+.tbtn.tiny{font-size:11px;padding:0 10px}
+.tbtn.home-on{background:linear-gradient(135deg,#86EFAC 0%,#34D399 55%,#0D9488 100%);color:var(--b-on-brand)}
+.switcher{
+  display:flex;gap:4px;padding:4px;border-radius:999px;
+  background:var(--b-glass-fill);border:1px solid var(--b-glass-border);
+}
+.sw{min-width:56px;height:36px;padding:0 12px;border-radius:999px;box-shadow:none}
+.sw.on{background:linear-gradient(135deg,#86EFAC 0%,#34D399 55%,#0D9488 100%);color:var(--b-on-brand);font-weight:800}
+.topbar .status{min-height:36px;padding:0 12px;font-size:11px;border-radius:999px;box-shadow:none}
+.tbtn:active,.sw:active,.ctrl:active,.key:active,.dir:active,.kface:active,.cta:active{
+  transform:scale(.94);background:var(--b-control-solid-pressed);
+}
+.sw.on:active,.grad:active,.tbtn.home-on:active,.key.locked:active{
+  transform:scale(.94);filter:brightness(1.15);
+}
+.stage{flex:1;min-height:0;padding:12px;display:flex;flex-direction:column;gap:8px}
+.h2{font-size:22px;font-weight:600;line-height:1.2}
+.big{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.cta{
+  border-radius:14px;min-height:44px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:600;cursor:pointer;user-select:none;
+  background:var(--b-control-solid);color:var(--b-text-primary);
+  border:1px solid var(--b-glass-border);box-shadow:0 6px 18px rgba(0,0,0,0.32);
+  transition:90ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.cta.grad{background:linear-gradient(135deg,#86EFAC 0%,#34D399 55%,#0D9488 100%);color:var(--b-on-brand)}
+.foot{font-size:11px;color:var(--b-text-secondary)}
+
+/* 屏 1 主页 */
+.conn{display:flex;align-items:center;justify-content:space-between;border-radius:20px;padding:12px 16px;flex:0 0 auto}
+.conn .big{margin:4px 0}
+.cards{display:flex;gap:8px;flex:1;min-height:0}
+.card{border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card.main{flex:1.4;background:var(--b-glass-fill);border:1px solid var(--b-glass-border);box-shadow:inset 0 1px 0 var(--b-glass-border)}
+.card{flex:1;background:var(--b-glass-fill);border:1px solid var(--b-glass-border)}
+.card .ct{font-size:16px;font-weight:600;line-height:1.2}
+.card.main .ct{font-size:22px}
+.card .cd{font-size:11px;color:var(--b-text-secondary);flex:1}
+.card .cta{width:100%;font-size:12px;min-height:44px}
+.card.main .cta{background:linear-gradient(135deg,#86EFAC 0%,#34D399 55%,#0D9488 100%);color:var(--b-on-brand)}
+
+/* 屏 2 手柄 */
+.shoulders{display:flex;align-items:center;gap:8px;flex:0 0 auto;height:34px}
+.shoulders .ctrl{height:34px;min-width:56px;font-size:11px;border-radius:14px}
+.sysrow{display:flex;gap:8px;margin-left:auto}
+.sysrow .ctrl{width:44px;min-width:44px;height:34px;font-size:11px}
+.padgrid{flex:1;min-height:0;display:grid;grid-template-columns:30% 40% 30%;gap:8px}
+.zone{display:flex;flex-direction:column;align-items:center;justify-content:space-around;min-height:0}
+.well{
+  width:96px;height:96px;border-radius:999px;background:var(--b-bg-raised);
+  border:1px solid var(--b-glass-border);box-shadow:inset 0 6px 18px rgba(0,0,0,0.32);
+  display:flex;align-items:center;justify-content:center;
+}
+.knob{width:56px;height:56px;border-radius:999px;background:var(--b-control-solid);border:1px solid var(--b-glass-border);box-shadow:0 6px 18px rgba(0,0,0,0.32)}
+.dpad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:2px}
+.dir{border-radius:6px;font-size:11px;box-shadow:none}
+.dpad .up{grid-area:1/2}
+.dpad .lf{grid-area:2/1}
+.dpad .ce{grid-area:2/2;background:var(--b-bg-deep);border-radius:2px;border:1px solid var(--b-glass-border)}
+.dpad .rt{grid-area:2/3}
+.dpad .dn{grid-area:3/2}
+.mid{border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:8px;justify-content:center;height:100%}
+.mid .warn{font-size:11px;color:var(--b-warning);margin-top:4px}
+.abxy{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:4px}
+.kface{width:40px;height:40px;border-radius:999px;color:var(--b-on-brand);font-size:14px;font-weight:800;box-shadow:none}
+.kface.ky{grid-area:1/2;background:var(--b-key-y)}
+.kface.kx{grid-area:2/1;background:var(--b-key-x)}
+.kface.kb{grid-area:2/3;background:var(--b-key-b)}
+.kface.ka{grid-area:3/2;background:var(--b-key-a)}
+
+/* 屏 3 触控板 */
+.touchtools{display:flex;gap:8px;align-items:center;flex:0 0 auto}
+.touchtools .ctrl{height:44px;min-width:56px;font-size:11px}
+.padface{
+  flex:1;min-height:0;border-radius:20px;background:var(--b-bg-raised);
+  border:1px solid var(--b-glass-border);box-shadow:inset 0 6px 18px rgba(0,0,0,0.32);
+  position:relative;display:flex;align-items:flex-end;justify-content:center;padding:12px;
+}
+.cursor{width:14px;height:14px;border-radius:999px;background:var(--b-brand);position:absolute;left:46%;top:42%;box-shadow:0 6px 18px rgba(0,0,0,0.32)}
+.gesture{border-radius:14px;padding:8px 14px;display:flex;align-items:center;gap:12px;flex:0 0 auto}
+.gesture .gtext{font-size:16px;font-weight:600;color:var(--b-brand-lite)}
+
+/* 屏 4 键盘 */
+.fnrow,.krow{display:flex;gap:4px;flex:0 0 auto}
+.key{height:34px;flex:1;min-width:0;font-size:11px;border-radius:14px;box-shadow:none;font-weight:400}
+.key.fn{height:28px;font-size:11px;color:var(--b-text-secondary)}
+.key.mod{font-weight:600}
+.key.locked{background:linear-gradient(135deg,#86EFAC 0%,#34D399 55%,#0D9488 100%);color:var(--b-on-brand);font-weight:600}
+.key.danger{color:var(--b-danger)}
+.krow.wide{gap:4px}
+.keyspace{flex:1}
+
+/* 屏 5 PPT */
+.pptnav{flex:1;min-height:0;display:flex;gap:8px}
+.pptnav .ctrl.big{flex:1;font-size:22px;font-weight:800;border-radius:20px}
+.pptmid{width:28%;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.pptmid .pn{font-size:28px;font-weight:800;line-height:1.2}
+.pptrow{display:flex;gap:8px;flex:0 0 auto}
+.pptrow .ctrl{flex:1;height:44px;font-size:12px}
+.pptrow .ctrl.play{background:linear-gradient(135deg,#86EFAC 0%,#34D399 55%,#0D9488 100%);color:var(--b-on-brand)}
+
+/* ---------- token 与清单 ---------- */
+.tokens{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.tok{display:flex;align-items:center;gap:10px;border-radius:14px;padding:8px 10px;background:var(--b-glass-fill);border:1px solid var(--b-glass-border)}
+.tok .chip{width:26px;height:26px;border-radius:6px;flex:0 0 26px;border:1px solid var(--b-glass-border)}
+.tok .tn{font-size:11px;font-weight:600}
+.tok .tv{font-size:11px;color:var(--b-text-secondary)}
+.checklist{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;margin-top:16px;font-size:12px;color:var(--b-text-secondary)}
+.checklist div{padding:8px 0;border-top:1px solid var(--b-glass-border)}
+.checklist .mk{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid var(--b-brand);margin-right:8px;vertical-align:middle}
+.endnote{margin-top:32px;font-size:11px;color:var(--b-text-secondary);border-top:1px solid var(--b-glass-border);padding-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero glass">
+    <h1>PhonePad · 翠影玻璃</h1>
+    <div class="sub">把手机变成电脑的蓝牙外设</div>
+    <div class="meta">方案 B 已选定 · 主题色改为绿色，配色由设计方定 · 5 屏高保真稿 · 720×360 dp 横屏基准 · 所有数值对应 DESIGN-SPEC.md §5</div>
+    <div class="idx">
+      <span class="on">01 主页</span><span>02 游戏手柄</span><span>03 触控板</span><span>04 键盘</span><span>05 PPT 遥控</span>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>设计契约</h2>
+    <div class="lead">这五屏共用同一套顶栏与盲操红线。核心前提：用户眼睛看着电脑屏幕，手机是手里的输入面，所以玻璃只做承载层，可点控件一律实色。</div>
+    <div class="contract">
+      <div class="panel glass">
+        <h3>四态连接状态机</h3>
+        <div class="state-samples">
+          <div class="status" data-cycle><i class="dot dot-idle"></i><span>尚未启动</span></div>
+          <div class="status" data-cycle><i class="dot dot-warn"></i><span>正在注册 HID</span></div>
+          <div class="status" data-cycle><i class="dot dot-warn"></i><span>已就绪，请在电脑蓝牙设置中配对</span></div>
+          <div class="status" data-cycle><i class="dot dot-ok"></i><span>已连接：LBH-PC</span></div>
+          <div class="status" data-cycle><i class="dot dot-err"></i><span>连接已断开</span></div>
+        </div>
+        <div class="cap" style="margin-top:12px">状态胶囊只用语义色 + 实心点 + 文案，主题绿渐变不进入胶囊。点击任一条可循环状态。</div>
+      </div>
+      <div class="panel glass">
+        <h3>切换形态预警</h3>
+        <div class="sheet glass">
+          <div class="q">切换形态后，部分电脑需要删除配对重新连接。继续？</div>
+          <div class="acts">
+            <div class="cta grad" data-sheet-close>继续切换</div>
+            <div class="cta" data-sheet-close>取消</div>
+          </div>
+          <div class="chk"><span class="box"></span>不再提示</div>
+        </div>
+        <div class="cap" style="margin-top:12px">宽 420dp，圆角 26dp，点击确认后收起。形态切换前必经，不默认跳过。</div>
+      </div>
+    </div>
+    <div class="panel glass" style="margin-top:16px">
+      <h3>盲操红线</h3>
+      <div class="redline">
+        <div>可点控件 ≥ 56dp，填充不透明度 ≥ 0.92</div>
+        <div>press 态同时有 scale .94 与明度变化</div>
+        <div>玻璃材质不得落在任何可点控件上</div>
+        <div>全部控件补 contentDescription，TalkBack 可遍历</div>
+        <div>相邻可点控件净间距 ≥ 8dp</div>
+        <div>渐变胶囊上用深色字 #0B1A14，禁用白字</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>5 屏样机</h2>
+    <div class="lead">顶栏 56dp 统一契约：左「主页」/ 中「4 形态切换条」/ 右「连接状态胶囊 · 震动 · 全屏」。切换条把 PPT 纳入，修掉上一版只给 3 项的问题。</div>
+
+    <!-- 01 主页 -->
+    <div class="screen-row">
+      <div class="screen-note">
+        <div class="no">SCREEN 01</div>
+        <h3>主页</h3>
+        <p>连接状态是唯一主指标，四张形态卡按使用频率分主次。</p>
+        <ul>
+          <li><b>主卡</b> 游戏手柄占 1.4 份宽，标题 22sp，次卡 16sp</li>
+          <li><b>四态</b> 常驻胶囊 + 独立动作，未启动与已连接按钮不同</li>
+          <li><b>授权</b> 启动蓝牙并允许被发现 / 断开连接</li>
+          <li><b>补齐</b> 第 4 张 PPT 遥控卡，旧稿缺失</li>
+        </ul>
+      </div>
+      <div class="device">
+        <div class="topbar">
+          <div class="tbtn home-on">主页</div>
+          <div class="switcher"><div class="sw">手柄</div><div class="sw">触控板</div><div class="sw">键盘</div><div class="sw">PPT</div></div>
+          <div class="grow"></div>
+          <div class="status" data-cycle><i class="dot dot-ok"></i><span>已连接：LBH-PC</span></div>
+          <div class="tbtn tiny">震动 开</div>
+          <div class="tbtn tiny">全屏</div>
+        </div>
+        <div class="stage">
+          <div class="conn glass">
+            <div>
+              <div class="cap">连接状态</div>
+              <div class="big"><i class="dot dot-ok"></i>已连接：LBH-PC</div>
+              <div class="cap">蓝牙 HID 已注册，电脑可接收输入</div>
+            </div>
+            <div class="cta">断开连接</div>
+          </div>
+          <div class="cards">
+            <div class="card main">
+              <div class="cap">形态 01</div>
+              <div class="ct">游戏手柄</div>
+              <div class="cd">Xbox 布局，摇杆·十字键·扳机</div>
+              <div class="cta">启动游戏手柄</div>
+            </div>
+            <div class="card">
+              <div class="cap">形态 02</div>
+              <div class="ct">触控板</div>
+              <div class="cd">光标·滚轮·拖拽</div>
+              <div class="cta">启动触控板</div>
+            </div>
+            <div class="card">
+              <div class="cap">形态 03</div>
+              <div class="ct">键盘</div>
+              <div class="cd">QWERTY·功能键·组合键</div>
+              <div class="cta">启动键盘</div>
+            </div>
+            <div class="card">
+              <div class="cap">形态 04</div>
+              <div class="ct">PPT 遥控</div>
+              <div class="cd">翻页·黑白屏·放映控制</div>
+              <div class="cta">启动 PPT 遥控</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 02 手柄 -->
+    <div class="screen-row">
+      <div class="screen-note">
+        <div class="no">SCREEN 02</div>
+        <h3>游戏手柄</h3>
+        <p>保留 Xbox 非对称布局与拇指弧，控件全部实色，玻璃退到承载层。</p>
+        <ul>
+          <li><b>左右 30%</b> 拇指弧各占屏宽 30%，中央 40% 容错</li>
+          <li><b>实色</b> 摇杆井、十字键、ABXY、肩键、系统键</li>
+          <li><b>ABXY</b> 沿用识别色但降饱和，深字压在亮键面上</li>
+          <li><b>预警</b> 中央常驻重新配对提示，不遮挡控件</li>
+        </ul>
+      </div>
+      <div class="device">
+        <div class="topbar">
+          <div class="tbtn">主页</div>
+          <div class="switcher"><div class="sw on">手柄</div><div class="sw">触控板</div><div class="sw">键盘</div><div class="sw">PPT</div></div>
+          <div class="grow"></div>
+          <div class="status" data-cycle><i class="dot dot-ok"></i><span>已连接：LBH-PC</span></div>
+          <div class="tbtn tiny">震动 开</div>
+          <div class="tbtn tiny">全屏</div>
+        </div>
+        <div class="stage">
+          <div class="shoulders">
+            <div class="ctrl">LB</div><div class="ctrl">RB</div>
+            <div class="sysrow"><div class="ctrl">V</div><div class="ctrl">X</div><div class="ctrl">M</div></div>
+          </div>
+          <div class="padgrid">
+            <div class="zone">
+              <div class="well"><div class="knob"></div></div>
+              <div class="dpad">
+                <div class="dir up">↑</div><div class="dir lf">←</div><div class="ce"></div><div class="dir rt">→</div><div class="dir dn">↓</div>
+              </div>
+            </div>
+            <div class="zone">
+              <div class="mid glass">
+                <div class="cap">当前形态</div>
+                <div class="h2">游戏手柄</div>
+                <div class="cap">中央留作拇指容错区，不设可点控件</div>
+                <div class="warn">切换形态后，部分电脑需要删除配对重新连接。</div>
+              </div>
+            </div>
+            <div class="zone">
+              <div class="abxy">
+                <div class="kface ky">Y</div><div class="kface kx">X</div><div class="kface kb">B</div><div class="kface ka">A</div>
+              </div>
+              <div class="well"><div class="knob"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 03 触控板 -->
+    <div class="screen-row">
+      <div class="screen-note">
+        <div class="no">SCREEN 03</div>
+        <h3>触控板</h3>
+        <p>全屏手势面 + 顶部悬浮控件 + 底部实时反馈，恢复旧稿删掉的手势提示。</p>
+        <ul>
+          <li><b>手势面</b> 凹陷实色面，不是玻璃，避免误触弱化</li>
+          <li><b>实时反馈</b> lastGesture 文本即时更新</li>
+          <li><b>顶部</b> 左键 / 右键 / 滚轮 / 灵敏度 1.0</li>
+          <li><b>底注</b> 五种手势文案完整保留</li>
+        </ul>
+      </div>
+      <div class="device">
+        <div class="topbar">
+          <div class="tbtn">主页</div>
+          <div class="switcher"><div class="sw">手柄</div><div class="sw on">触控板</div><div class="sw">键盘</div><div class="sw">PPT</div></div>
+          <div class="grow"></div>
+          <div class="status" data-cycle><i class="dot dot-ok"></i><span>已连接：LBH-PC</span></div>
+          <div class="tbtn tiny">震动 开</div>
+          <div class="tbtn tiny">全屏</div>
+        </div>
+        <div class="stage">
+          <div class="touchtools">
+            <div class="ctrl">左键</div><div class="ctrl">右键</div><div class="ctrl">滚轮</div>
+            <div class="grow"></div><div class="ctrl">灵敏度 1.0</div>
+          </div>
+          <div class="padface">
+            <div class="cursor"></div>
+            <div class="cap">单指移动 · 点按左键 · 双指点按右键 · 双指滑动滚轮 · 长按拖动</div>
+          </div>
+          <div class="gesture glass">
+            <span class="cap">实时手势</span><span class="gtext">双指滑动滚轮</span><span class="cap">灵敏度 1.0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 04 键盘 -->
+    <div class="screen-row">
+      <div class="screen-note">
+        <div class="no">SCREEN 04</div>
+        <h3>键盘</h3>
+        <p>QWERTY 与功能键面板齐备，旧稿删掉的 F1~F12 与导航键全部补回。</p>
+        <ul>
+          <li><b>F1~F12</b> 顶行功能键，独立面板</li>
+          <li><b>导航键</b> Home·End·PgUp·PgDn</li>
+          <li><b>锁定态</b> Shift 用渐变胶囊 + 深字标示</li>
+          <li><b>底注</b> 直发 HID 键码，不依赖手机输入法</li>
+        </ul>
+      </div>
+      <div class="device">
+        <div class="topbar">
+          <div class="tbtn">主页</div>
+          <div class="switcher"><div class="sw">手柄</div><div class="sw">触控板</div><div class="sw on">键盘</div><div class="sw">PPT</div></div>
+          <div class="grow"></div>
+          <div class="status" data-cycle><i class="dot dot-ok"></i><span>已连接：LBH-PC</span></div>
+          <div class="tbtn tiny">震动 开</div>
+          <div class="tbtn tiny">全屏</div>
+        </div>
+        <div class="stage">
+          <div class="fnrow">
+            <div class="key fn">F1</div><div class="key fn">F2</div><div class="key fn">F3</div><div class="key fn">F4</div>
+            <div class="key fn">F5</div><div class="key fn">F6</div><div class="key fn">F7</div><div class="key fn">F8</div>
+            <div class="key fn">F9</div><div class="key fn">F10</div><div class="key fn">F11</div><div class="key fn">F12</div>
+            <div class="key fn">Home</div><div class="key fn">End</div><div class="key fn">PgUp</div><div class="key fn">PgDn</div>
+          </div>
+          <div class="krow">
+            <div class="key">`</div><div class="key">1</div><div class="key">2</div><div class="key">3</div><div class="key">4</div><div class="key">5</div><div class="key">6</div><div class="key">7</div><div class="key">8</div><div class="key">9</div><div class="key">0</div><div class="key">-</div><div class="key">=</div><div class="key danger">⌫</div>
+          </div>
+          <div class="krow">
+            <div class="key mod" style="flex:1.5">Tab</div><div class="key">Q</div><div class="key">W</div><div class="key">E</div><div class="key">R</div><div class="key">T</div><div class="key">Y</div><div class="key">U</div><div class="key">I</div><div class="key">O</div><div class="key">P</div><div class="key">[</div><div class="key">]</div><div class="key">\</div>
+          </div>
+          <div class="krow">
+            <div class="key mod locked" style="flex:1.7">Shift 锁定</div><div class="key">A</div><div class="key">S</div><div class="key">D</div><div class="key">F</div><div class="key">G</div><div class="key">H</div><div class="key">J</div><div class="key">K</div><div class="key">L</div><div class="key">;</div><div class="key">'</div><div class="key mod" style="flex:1.5">Enter</div>
+          </div>
+          <div class="krow">
+            <div class="key mod" style="flex:1.4">Ctrl</div><div class="key mod" style="flex:1.4">Alt</div><div class="key">Z</div><div class="key">X</div><div class="key">C</div><div class="key">V</div><div class="key">B</div><div class="key">N</div><div class="key">M</div><div class="key">,</div><div class="key">.</div><div class="key">/</div><div class="key" style="flex:4">Space</div>
+          </div>
+          <div class="foot">直发 HID 键码，不依赖手机输入法 · Shift 锁定后字母大写、数字/标点变上档符号</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 05 PPT -->
+    <div class="screen-row">
+      <div class="screen-note">
+        <div class="no">SCREEN 05</div>
+        <h3>PPT 遥控</h3>
+        <p>超大翻页键占满拇指落点，放映控制独立成行，复用键盘 HID 描述符。</p>
+        <ul>
+          <li><b>翻页</b> 上一页 / 下一页，22sp 标签，实色大面</li>
+          <li><b>放映</b> 退出放映·播放·黑屏·白屏</li>
+          <li><b>状态</b> 中央玻璃面板显示放映中 · 第 12 页</li>
+          <li><b>旧稿</b> 完全缺此屏，本稿补齐</li>
+        </ul>
+      </div>
+      <div class="device">
+        <div class="topbar">
+          <div class="tbtn">主页</div>
+          <div class="switcher"><div class="sw">手柄</div><div class="sw">触控板</div><div class="sw">键盘</div><div class="sw on">PPT</div></div>
+          <div class="grow"></div>
+          <div class="status" data-cycle><i class="dot dot-ok"></i><span>已连接：LBH-PC</span></div>
+          <div class="tbtn tiny">震动 开</div>
+          <div class="tbtn tiny">全屏</div>
+        </div>
+        <div class="stage">
+          <div class="pptnav">
+            <div class="ctrl big">上一页</div>
+            <div class="pptmid glass"><div class="cap">放映中</div><div class="pn">第 12 页</div><div class="cap">当前形态：PPT 遥控</div></div>
+            <div class="ctrl big">下一页</div>
+          </div>
+          <div class="pptrow">
+            <div class="ctrl">退出放映</div><div class="ctrl play">播放</div><div class="ctrl">黑屏</div><div class="ctrl">白屏</div>
+          </div>
+          <div class="foot">翻页键为超大实色盲操控件，目光无需离开电脑屏幕</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>色板与 token 对照</h2>
+    <div class="lead">下列每个色值均来自 DESIGN-SPEC.md §5.2，且已按 WCAG 对底色 #0B1A14 校验，正文、次要、强调、语义色全部 ≥ 4.5:1。</div>
+    <div class="tokens">
+      <div class="tok"><span class="chip" style="background:#0B1A14"></span><div><div class="tn">b-bg-base</div><div class="tv">#0B1A14 页面底</div></div></div>
+      <div class="tok"><span class="chip" style="background:#10261C"></span><div><div class="tn">b-bg-raised</div><div class="tv">#10261C 渐变中段</div></div></div>
+      <div class="tok"><span class="chip" style="background:#16382A"></span><div><div class="tn">b-bg-deep</div><div class="tv">#16382A 渐变末段</div></div></div>
+      <div class="tok"><span class="chip" style="background:#21463A"></span><div><div class="tn">b-control-solid</div><div class="tv">#21463A 控件实色</div></div></div>
+      <div class="tok"><span class="chip" style="background:#2E5E4A"></span><div><div class="tn">b-control-solid-pressed</div><div class="tv">#2E5E4A 按下态</div></div></div>
+      <div class="tok"><span class="chip" style="background:#F0FBF4"></span><div><div class="tn">b-text-primary</div><div class="tv">#F0FBF4 16.90:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#B7DBC8"></span><div><div class="tn">b-text-secondary</div><div class="tv">#B7DBC8 11.93:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#86EFAC"></span><div><div class="tn">b-brand-lite</div><div class="tv">#86EFAC 12.76:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#34D399"></span><div><div class="tn">b-brand</div><div class="tv">#34D399 9.32:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#0D9488"></span><div><div class="tn">b-brand-deep</div><div class="tv">#0D9488 4.79:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#6EE7A8"></span><div><div class="tn">b-success</div><div class="tv">#6EE7A8 11.65:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#F0C674"></span><div><div class="tn">b-warning</div><div class="tv">#F0C674 11.12:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#FB7185"></span><div><div class="tn">b-danger</div><div class="tv">#FB7185 6.66:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#8FB3A2"></span><div><div class="tn">b-idle</div><div class="tv">#8FB3A2 7.80:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#67B8E8"></span><div><div class="tn">b-key-x</div><div class="tv">#67B8E8 8.19:1</div></div></div>
+      <div class="tok"><span class="chip" style="background:#A7F3D0"></span><div><div class="tn">b-key-a</div><div class="tv">#A7F3D0 13.97:1</div></div></div>
+    </div>
+    <div class="panel glass" style="margin-top:16px">
+      <h3>几何与排版 token（§5.4）</h3>
+      <div class="redline">
+        <div>字号 28 / 22 / 16 / 14 / 12 / 11 sp</div>
+        <div>字重 400 / 600 / 800</div>
+        <div>间距 4 / 8 / 12 / 16 / 24 / 32 / 48 dp</div>
+        <div>圆角 14 / 20 / 26 / 999 dp，图形级 2 / 6 dp</div>
+        <div>描边 1 dp，顶栏 56 dp，触控下限 56 dp</div>
+        <div>动效 90 / 160 / 200 ms，缓动 cubic-bezier(0.2, 0.8, 0.2, 1)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>落地清单</h2>
+    <div class="checklist">
+      <div><span class="mk"></span>5 屏顶栏契约一致，含 4 项切换条与 PPT 入口</div>
+      <div><span class="mk"></span>四态状态各有独立色、图标、文案与动作</div>
+      <div><span class="mk"></span>切换形态前出现重新配对预警，可不再提示</div>
+      <div><span class="mk"></span>可点控件 ≥ 56dp，相邻净间距 ≥ 8dp</div>
+      <div><span class="mk"></span>玻璃材质未出现在任何可点控件上</div>
+      <div><span class="mk"></span>渐变胶囊用深色字，禁用白字</div>
+      <div><span class="mk"></span>5 屏功能点无丢失：PPT、F1~F12、导航键、手势实时反馈、全屏、启动/断开</div>
+      <div><span class="mk"></span>dynamicColor 关闭，themes.xml 为 Dark，模板色清空</div>
+      <div><span class="mk"></span>640dp / 900dp 断点按 §7 重排，控件不随平板放大</div>
+      <div><span class="mk"></span>Compose 落地不用真实模糊，避免 60Hz 上报掉帧</div>
+    </div>
+    <div class="endnote">样机按 720×360 dp 基准 1:1 呈现，控件尺寸为视觉比例近似，Compose 落地尺寸以 DESIGN-SPEC.md §6 组件清单为准。本次未改动任何 Compose 代码与既有两个预览稿。</div>
+  </div>
+
+</div>
+<script>
+var states=[
+  ['dot-idle','尚未启动'],
+  ['dot-warn','正在注册 HID'],
+  ['dot-warn','已就绪，请在电脑蓝牙设置中配对'],
+  ['dot-ok','已连接：LBH-PC'],
+  ['dot-err','连接已断开']
+];
+document.querySelectorAll('.status[data-cycle]').forEach(function(el){
+  el.addEventListener('click',function(){
+    var dot=el.querySelector('.dot'),txt=el.querySelector('span');
+    var cls=dot.className.replace('dot ','').replace('dot','').trim();
+    var i=states.findIndex(function(s){return s[0]===('dot-'+cls.replace('dot-',''))});
+    i=(i+1)%states.length;
+    dot.className='dot '+states[i][0];
+    txt.textContent=states[i][1];
+  });
+});
+document.querySelectorAll('.switcher').forEach(function(sw){
+  sw.addEventListener('click',function(e){
+    var t=e.target.closest('.sw');if(!t)return;
+    sw.querySelectorAll('.sw').forEach(function(x){x.classList.remove('on')});
+    t.classList.add('on');
+  });
+});
+document.querySelectorAll('[data-sheet-close]').forEach(function(b){
+  b.addEventListener('click',function(){
+    var s=document.querySelector('.sheet');
+    s.style.opacity='0.35';
+    setTimeout(function(){s.style.opacity='1'},200);
+  });
+});
+</script>
+</body>
+</html>

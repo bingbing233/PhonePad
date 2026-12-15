@@ -9,9 +9,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,12 +17,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -36,22 +30,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.abeing.phonepad.hid.BluetoothHidController
 import com.abeing.phonepad.hid.HidMode
 import com.abeing.phonepad.hid.HidStatus
+import com.abeing.phonepad.ui.theme.PadColors
+import com.abeing.phonepad.ui.theme.PadFont
+import com.abeing.phonepad.ui.theme.PadShapes
+import com.abeing.phonepad.ui.theme.PadSpace
 
 /**
- * 主页：选择进入手柄或触控板页面。
- * 点击卡片即切换 HID 设备形态并导航；蓝牙授权/启动逻辑在主页也可直接操作。
+ * 主页：连接状态是唯一主指标，四张形态卡按使用频率分主次。
+ * 点击卡片内 CTA 即切换 HID 设备形态并导航；蓝牙授权/启动逻辑由 rememberHidStartAction 承担。
  */
 @Composable
 fun HomeScreen(
@@ -59,126 +51,132 @@ fun HomeScreen(
     onStartGamepad: () -> Unit,
     onStartTouchpad: () -> Unit,
     onStartKeyboard: () -> Unit,
+    onStartPresenter: () -> Unit,
+    onNavigate: (PadMode) -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticController(context) }
     val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
     val startHid = rememberHidStartAction(controller)
 
     val connected = hidStatus is HidStatus.Connected
-    val statusText = when (val s = hidStatus) {
-        is HidStatus.Connected -> "已连接：${s.deviceName}"
-        HidStatus.Registered -> "已注册 · 请在电脑蓝牙设置中搜索本机配对"
-        HidStatus.Registering -> "正在注册…"
-        HidStatus.BluetoothOff -> "蓝牙未开启"
-        HidStatus.PermissionDenied -> "缺少蓝牙权限，点击下方按钮授权"
-        HidStatus.Unsupported -> "设备不支持蓝牙 HID（需 Android 9+）"
-        HidStatus.Error -> "注册失败，请重试"
-        HidStatus.Idle -> "尚未启动"
+    val statusText = statusLabel(hidStatus)
+    val statusHint = when (hidStatus) {
+        is HidStatus.Connected -> "蓝牙 HID 已注册，电脑可接收输入"
+        HidStatus.Registered -> "请在电脑蓝牙设置中搜索手机蓝牙名配对"
+        HidStatus.Registering -> "正在向系统注册 HID 设备"
+        else -> "选择形态后启动蓝牙并允许被发现"
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF0D1012), Color(0xFF161A1D), Color(0xFF0D1012))
-                )
-            )
+    PhonePadScaffold(
+        current = null,
+        controller = controller,
+        haptic = haptic,
+        onHome = {},
+        onNavigate = onNavigate,
+        onRequestStart = { startHid(null) }
     ) {
-        // 顶部 Xbox 绿环境光
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(XboxGreen.copy(alpha = 0.18f), Color.Transparent)
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(
+                    top = PadSpace.TopBar + PadSpace.S3,
+                    start = PadSpace.S3,
+                    end = PadSpace.S3,
+                    bottom = PadSpace.S3
+                ),
+            verticalArrangement = Arrangement.spacedBy(PadSpace.S2)
         ) {
-            Text(
-                text = "PhonePad",
-                color = XboxGreenLite,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 2.sp
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            StatusBanner(text = statusText, connected = connected)
-
-            if (!connected) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = { startHid(null) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = XboxGreen,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(24.dp)
+            // 连接状态主区：玻璃承载层 + 实色 CTA
+            GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PadSpace.S4, vertical = PadSpace.S3),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("启动 / 授权蓝牙")
-                }
-            } else {
-                // 已连接：显示主动断开按钮（注册保持，断开后主机重连无需重新注册）
-                Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = { controller.disconnect() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = Color(0xFFE5484D)
-                    ),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.border(
-                        1.dp,
-                        Color(0xFFE5484D).copy(alpha = 0.6f),
-                        RoundedCornerShape(24.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PhonePad · 翠影玻璃",
+                            color = PadColors.TextPrimary,
+                            fontSize = PadFont.H1,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(PadSpace.S1))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(PadSpace.S2)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(PadShapes.Pill)
+                                    .background(
+                                        if (connected) PadColors.Success else PadColors.Idle
+                                    )
+                            )
+                            Text(
+                                text = statusText,
+                                color = PadColors.TextPrimary,
+                                fontSize = PadFont.H2,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = statusHint,
+                            color = PadColors.TextSecondary,
+                            fontSize = PadFont.Micro
+                        )
+                    }
+                    BlindKey(
+                        label = if (connected) "断开连接" else "启动蓝牙并允许被发现",
+                        modifier = Modifier.heightIn(min = PadSpace.TouchMin),
+                        fontSize = PadFont.Body,
+                        labelColor = if (connected) PadColors.Danger else PadColors.TextPrimary,
+                        onTap = {
+                            if (connected) controller.disconnect() else startHid(null)
+                        }
                     )
-                ) {
-                    Text("断开连接")
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
+            // 4 张形态卡：主卡 1.4 份宽，其余 1 份
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(PadSpace.S2)
             ) {
                 ModeCard(
+                    index = "形态 01",
                     title = "游戏手柄",
-                    subtitle = "Xbox 布局 · 摇杆 / 十字键 / 扳机",
-                    glyph = "🎮",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onStartGamepad()
-                        startHid(HidMode.GAMEPAD)
-                    }
+                    subtitle = "Xbox 布局，摇杆·十字键·扳机",
+                    primary = true,
+                    modifier = Modifier.weight(1.4f),
+                    onStart = { onStartGamepad(); startHid(HidMode.GAMEPAD) }
                 )
                 ModeCard(
+                    index = "形态 02",
                     title = "触控板",
-                    subtitle = "光标 / 滚轮 / 左右键 / 拖拽",
-                    glyph = "🖱",
+                    subtitle = "光标·滚轮·拖拽",
                     modifier = Modifier.weight(1f),
-                    onClick = {
-                        onStartTouchpad()
-                        startHid(HidMode.TOUCHPAD)
-                    }
+                    onStart = { onStartTouchpad(); startHid(HidMode.TOUCHPAD) }
                 )
                 ModeCard(
+                    index = "形态 03",
                     title = "键盘",
-                    subtitle = "打字 / 方向键 / 组合键",
-                    glyph = "⌨️",
+                    subtitle = "QWERTY·功能键·组合键",
                     modifier = Modifier.weight(1f),
-                    onClick = {
-                        onStartKeyboard()
+                    onStart = { onStartKeyboard(); startHid(HidMode.KEYBOARD) }
+                )
+                ModeCard(
+                    index = "形态 04",
+                    title = "PPT 遥控",
+                    subtitle = "翻页·黑白屏·放映控制",
+                    modifier = Modifier.weight(1f),
+                    onStart = {
+                        onStartPresenter()
+                        // 复用键盘描述符：翻页键就是键盘按键，无需单独注册新形态
                         startHid(HidMode.KEYBOARD)
                     }
                 )
@@ -187,90 +185,57 @@ fun HomeScreen(
     }
 }
 
-/** 主页模式卡片：深灰立体卡 + Xbox 绿描边，点击进入对应页面。 */
-@Composable
-private fun ModeCard(
-    title: String,
-    subtitle: String,
-    glyph: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .shadow(10.dp, RoundedCornerShape(24.dp))
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF23282C), Color(0xFF15181B))))
-            .border(1.dp, XboxGreenLite.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
-            .pointerInput(Unit) { detectTapGestures { onClick() } }
-            .padding(20.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = glyph, fontSize = 44.sp)
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                color = Color(0xFF9AA29D),
-                fontSize = 12.sp
-            )
-        }
-    }
+/** 四态状态文案，与 StatusCapsule 保持同一口径。 */
+internal fun statusLabel(status: HidStatus): String = when (status) {
+    HidStatus.Idle -> "尚未启动"
+    HidStatus.Unsupported -> "设备不支持蓝牙 HID"
+    HidStatus.PermissionDenied -> "缺少蓝牙权限"
+    HidStatus.BluetoothOff -> "蓝牙未开启"
+    HidStatus.Registering -> "正在注册 HID"
+    HidStatus.Registered -> "已就绪，请在电脑蓝牙设置中配对"
+    is HidStatus.Connected -> "已连接：${status.deviceName}"
+    HidStatus.Error -> "连接已断开"
 }
 
-/**
- * 三形态快速切换条：手柄 / 触控板 / 键盘。
- * 各模式页顶栏使用，点击非当前形态直接切换（switchMode + 导航），无需回主页。
- */
+/** 形态卡：玻璃承载层 + 实色 CTA，主卡标题 22sp、次卡 16sp。 */
 @Composable
-internal fun ModeSwitcher(
-    current: HidMode,
-    onSelect: (HidMode) -> Unit,
+private fun ModeCard(
+    index: String,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    onStart: () -> Unit,
 ) {
-    data class Item(val mode: HidMode, val glyph: String, val label: String)
-    val items = listOf(
-        Item(HidMode.GAMEPAD, "🎮", "手柄"),
-        Item(HidMode.TOUCHPAD, "🖱", "触控板"),
-        Item(HidMode.KEYBOARD, "⌨️", "键盘"),
-    )
-    Row(
-        modifier = Modifier
-            .background(Color(0xFF171B1E), RoundedCornerShape(18.dp))
-            .border(1.dp, XboxGreenLite.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEach { item ->
-            val selected = item.mode == current
-            Box(
+    GlassPanel(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(PadSpace.S3),
+            verticalArrangement = Arrangement.spacedBy(PadSpace.S2)
+        ) {
+            Text(text = index, color = PadColors.TextSecondary, fontSize = PadFont.Micro)
+            Text(
+                text = title,
+                color = PadColors.TextPrimary,
+                fontSize = if (primary) PadFont.H1 else PadFont.H2,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                color = PadColors.TextSecondary,
+                fontSize = PadFont.Micro,
+                modifier = Modifier.weight(1f)
+            )
+            BlindKey(
+                label = "启动$title",
                 modifier = Modifier
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(
-                        if (selected) Brush.verticalGradient(listOf(XboxGreen, Color(0xFF0C5E0C)))
-                        else SolidColor(Color.Transparent)
-                    )
-                    .clickable { if (!selected) onSelect(item.mode) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = item.glyph, fontSize = 12.sp)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = item.label,
-                        color = if (selected) Color.White else Color(0xFF9AA29D),
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-            }
+                    .fillMaxWidth()
+                    .heightIn(min = PadSpace.TouchMin),
+                fontSize = PadFont.Caption,
+                selected = primary,
+                onTap = onStart
+            )
         }
     }
 }

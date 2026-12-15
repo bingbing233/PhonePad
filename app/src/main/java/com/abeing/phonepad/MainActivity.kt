@@ -16,11 +16,13 @@ import com.abeing.phonepad.hid.HidMode
 import com.abeing.phonepad.ui.GamepadScreen
 import com.abeing.phonepad.ui.HomeScreen
 import com.abeing.phonepad.ui.KeyboardScreen
+import com.abeing.phonepad.ui.PadMode
+import com.abeing.phonepad.ui.PresenterScreen
 import com.abeing.phonepad.ui.TouchpadScreen
 import com.abeing.phonepad.ui.theme.PhonePadTheme
 
-/** 页面路由：主页选形态，点击后进入对应页面。 */
-private enum class PhoneScreen { HOME, GAMEPAD, TOUCHPAD, KEYBOARD }
+/** 页面路由：主页选形态，点击后进入对应页面。PPT 遥控与键盘共用 KEYBOARD 形态。 */
+private enum class PhoneScreen { HOME, GAMEPAD, TOUCHPAD, KEYBOARD, PRESENTER }
 
 class MainActivity : ComponentActivity() {
 
@@ -43,29 +45,53 @@ class MainActivity : ComponentActivity() {
                         controller,
                         onStartGamepad = { screen = PhoneScreen.GAMEPAD },
                         onStartTouchpad = { screen = PhoneScreen.TOUCHPAD },
-                        onStartKeyboard = { screen = PhoneScreen.KEYBOARD }
+                        onStartKeyboard = { screen = PhoneScreen.KEYBOARD },
+                        onStartPresenter = { screen = PhoneScreen.PRESENTER },
+                        onNavigate = ::navigateTo
                     )
                     PhoneScreen.GAMEPAD -> GamepadScreen(
                         controller,
                         onBackToHome = { screen = PhoneScreen.HOME },
-                        onSwitchMode = { switchTo(it) }
+                        onNavigate = ::navigateTo
                     )
                     PhoneScreen.TOUCHPAD -> TouchpadScreen(
                         controller,
                         onBackToHome = { screen = PhoneScreen.HOME },
-                        onSwitchMode = { switchTo(it) }
+                        onNavigate = ::navigateTo
                     )
                     PhoneScreen.KEYBOARD -> KeyboardScreen(
                         controller,
                         onBackToHome = { screen = PhoneScreen.HOME },
-                        onSwitchMode = { switchTo(it) }
+                        onNavigate = ::navigateTo
+                    )
+                    PhoneScreen.PRESENTER -> PresenterScreen(
+                        controller,
+                        onBackToKeyboard = { screen = PhoneScreen.KEYBOARD },
+                        onNavigate = ::navigateTo
                     )
                 }
             }
         }
     }
 
-    /** 模式页顶栏切换条：直接 switchMode + start + 跳转目标页（此时代码已授权）。 */
+    /**
+     * 4 形态切换条统一入口：PPT 遥控复用 KEYBOARD 描述符，
+     * 只有描述符会变化的切换才走 switchTo（重新注册），并已由顶栏弹过重新配对预警。
+     */
+    private fun navigateTo(mode: PadMode) {
+        when (mode) {
+            PadMode.GAMEPAD -> switchTo(HidMode.GAMEPAD)
+            PadMode.TOUCHPAD -> switchTo(HidMode.TOUCHPAD)
+            PadMode.KEYBOARD -> switchTo(HidMode.KEYBOARD)
+            PadMode.PRESENTER -> {
+                if (controller.mode.value != HidMode.KEYBOARD) switchTo(HidMode.KEYBOARD)
+                else controller.start()
+                screen = PhoneScreen.PRESENTER
+            }
+        }
+    }
+
+    /** 形态描述符切换：switchMode + start + 跳转目标页（此时代码已授权）。 */
     private fun switchTo(mode: HidMode) {
         controller.switchMode(mode)
         controller.start()

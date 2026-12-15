@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhonePad UI 重设计 · 三方案选型</title>
+<style>
+  :root{
+    --doc-bg:#121517;
+    --doc-surface:#1A1E20;
+    --doc-recess:#0C0F10;
+    --doc-control:#262B2E;
+    --doc-border:#394044;
+    --doc-text:#F5F7F6;
+    --doc-muted:#A3ADAF;
+    --doc-accent:#E0B15C;
+    --shadow-panel:0 24px 60px rgba(0,0,0,0.45);
+    --shadow-control:0 6px 18px rgba(0,0,0,0.32);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    background:var(--doc-bg);
+    color:var(--doc-text);
+    font-family:system-ui,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.45;
+    padding:48px 40px 64px;
+  }
+  .wrap{max-width:1280px;min-width:960px;margin:0 auto;}
+
+  /* Hero：左对齐，右侧放选型速览，非居中 */
+  .hero{display:grid;grid-template-columns:1.45fr 1fr;gap:48px;align-items:end;margin-bottom:48px;}
+  .hero h1{font-size:28px;font-weight:800;line-height:1.2;letter-spacing:.5px;}
+  .hero h1 span{color:var(--doc-accent);}
+  .hero .kicker{font-size:12px;color:var(--doc-muted);letter-spacing:2px;margin-bottom:12px;}
+  .hero .lead{font-size:16px;color:var(--doc-muted);margin-top:16px;max-width:640px;}
+  .hero .lead b{color:var(--doc-text);font-weight:600;}
+  .quick{background:var(--doc-surface);border:1px solid var(--doc-border);border-radius:20px;padding:24px;}
+  .quick h2{font-size:12px;color:var(--doc-muted);font-weight:600;letter-spacing:1px;margin-bottom:16px;}
+  .quick .row{display:flex;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid var(--doc-border);}
+  .quick .row:first-of-type{border-top:0;}
+  .quick .tag{font-size:12px;font-weight:800;color:var(--doc-accent);width:20px;flex:none;}
+  .quick .nm{font-size:14px;font-weight:600;width:96px;flex:none;}
+  .quick .ds{font-size:12px;color:var(--doc-muted);}
+
+  /* 共同底座 */
+  .sec-head{display:flex;align-items:baseline;gap:16px;margin:0 0 20px;}
+  .sec-head h2{font-size:22px;font-weight:800;}
+  .sec-head p{font-size:12px;color:var(--doc-muted);}
+  .base{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:56px;}
+  .base .g{background:var(--doc-surface);border:1px solid var(--doc-border);border-radius:20px;padding:20px 24px;display:flex;gap:16px;}
+  .base .g .n{font-size:12px;font-weight:800;color:var(--doc-accent);flex:none;width:28px;}
+  .base .g h3{font-size:14px;font-weight:600;margin-bottom:4px;}
+  .base .g p{font-size:12px;color:var(--doc-muted);}
+
+  /* 方案区块：左右交替 */
+  .scheme{display:grid;grid-template-columns:1fr 1.28fr;gap:40px;align-items:center;margin-bottom:56px;}
+  .scheme.rev{grid-template-columns:1.28fr 1fr;}
+  .scheme.rev .info{order:2;}
+  .scheme.rev .stage{order:1;}
+  .info .num{font-size:12px;letter-spacing:2px;color:var(--doc-accent);font-weight:800;margin-bottom:8px;}
+  .info h2{font-size:28px;font-weight:800;line-height:1.2;margin-bottom:6px;}
+  .info .adj{font-size:14px;color:var(--doc-muted);margin-bottom:16px;}
+  .info dl{display:grid;grid-template-columns:88px 1fr;gap:8px 12px;font-size:12px;}
+  .info dt{color:var(--doc-muted);}
+  .info dd{color:var(--doc-text);}
+  .info dd b{color:var(--doc-accent);font-weight:600;}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px;}
+  .chips i{width:22px;height:22px;border-radius:14px;display:block;border:1px solid var(--doc-border);}
+  .cost{margin-top:14px;font-size:12px;color:var(--doc-muted);border-top:1px solid var(--doc-border);padding-top:12px;}
+  .cost b{color:var(--doc-text);font-weight:600;}
+
+  .stage{background:var(--doc-recess);border:1px solid var(--doc-border);border-radius:26px;padding:20px;}
+  .stage .cap{font-size:12px;color:var(--doc-muted);margin-bottom:12px;display:flex;justify-content:space-between;}
+  .stage .cap em{font-style:normal;color:var(--doc-accent);}
+
+  /* 20:9 横屏样机 */
+  .phone{width:100%;aspect-ratio:20/9;border-radius:26px;position:relative;overflow:hidden;box-shadow:var(--shadow-panel);display:flex;flex-direction:column;}
+  .topbar{height:19%;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;position:relative;z-index:3;}
+  .pill{font-size:11px;border-radius:999px;padding:5px 10px;white-space:nowrap;}
+  .sw{display:flex;gap:2px;border-radius:999px;padding:3px;}
+  .sw span{font-size:11px;padding:4px 9px;border-radius:999px;white-space:nowrap;}
+  .st{display:flex;align-items:center;gap:5px;font-size:11px;padding:5px 10px;border-radius:999px;margin-left:auto;}
+  .dot{width:6px;height:6px;border-radius:999px;flex:none;}
+  .pad{flex:1;display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:8px;padding:6px 14px 12px;align-items:center;}
+  .col{display:flex;flex-direction:column;align-items:center;justify-content:space-around;height:100%;gap:6px;}
+  .stick{width:64px;height:64px;border-radius:999px;position:relative;flex:none;}
+  .stick::after{content:"";position:absolute;inset:26%;border-radius:999px;}
+  .dpad{width:52px;height:52px;position:relative;flex:none;}
+  .dpad i{position:absolute;display:block;}
+  .abxy{display:grid;grid-template-columns:repeat(3,24px);grid-template-rows:repeat(3,24px);gap:2px;place-items:center;}
+  .abxy span{width:24px;height:24px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;}
+  .shoulders{display:flex;gap:5px;justify-content:center;flex-wrap:wrap;}
+  .sh{font-size:11px;text-align:center;border-radius:14px;padding:6px 9px;min-width:36px;}
+  .sysrow{display:flex;gap:8px;justify-content:center;align-items:center;}
+  .sys{width:26px;height:26px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;}
+  .hub{width:34px;height:34px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;}
+  .center-note{font-size:11px;text-align:center;}
+
+  /* 主页 IA 条 */
+  .home{width:100%;margin-top:12px;border-radius:20px;padding:12px 14px;border:1px solid var(--doc-border);}
+  .home .hl{font-size:12px;margin-bottom:8px;}
+  .home .cards{display:flex;gap:8px;}
+  .home .c{border-radius:14px;padding:9px 10px;font-size:11px;flex:1;min-height:42px;display:flex;flex-direction:column;justify-content:space-between;}
+  .home .c b{font-size:12px;font-weight:600;}
+  .home .c.major{flex:1.4;}
+
+  /* 方案 A：深空仪表 */
+  .pa{background:#0E1114;color:#EDF1F2;}
+  .pa .topbar{background:#171B1F;border-bottom:1px solid #333A40;}
+  .pa .pill,.pa .st{border:1px solid #333A40;color:#9AA6AD;}
+  .pa .sw{background:#0E1114;border:1px solid #333A40;}
+  .pa .sw span{color:#9AA6AD;}
+  .pa .sw span.on{background:#5BB8C4;color:#0E1114;font-weight:800;}
+  .pa .st .dot{background:#6FB98A;}
+  .pa .stick{background:#23282D;border:1px solid #333A40;box-shadow:inset 0 2px 8px rgba(0,0,0,0.45);}
+  .pa .stick::after{background:#2E363C;border:2px solid #5BB8C4;}
+  .pa .dpad i{background:#23282D;border:1px solid #333A40;}
+  .pa .dpad .u{left:36%;top:0;width:28%;height:34%;border-radius:6px 6px 2px 2px;}
+  .pa .dpad .d{left:36%;bottom:0;width:28%;height:34%;border-radius:2px 2px 6px 6px;}
+  .pa .dpad .l{top:36%;left:0;height:28%;width:34%;border-radius:6px 2px 2px 6px;}
+  .pa .dpad .r{top:36%;right:0;height:28%;width:34%;border-radius:2px 6px 6px 2px;}
+  .pa .dpad .c{left:39%;top:39%;width:22%;height:22%;background:#0E1114;}
+  .pa .abxy span{border:1px solid #333A40;color:#0E1114;}
+  .pa .abxy .y{background:#D9A441;}.pa .abxy .x{background:#5BB8C4;}
+  .pa .abxy .b{background:#D9736F;}.pa .abxy .a{background:#6FB98A;}
+  .pa .sh{background:#23282D;border:1px solid #333A40;color:#EDF1F2;}
+  .pa .sys{background:#23282D;border:1px solid #333A40;color:#9AA6AD;}
+  .pa .hub{background:#5BB8C4;color:#0E1114;}
+  .pa .center-note{color:#9AA6AD;}
+  .pa .home{background:#171B1F;border-color:#333A40;}
+  .pa .home .hl{color:#9AA6AD;}
+  .pa .home .c{background:#23282D;border:1px solid #333A40;color:#9AA6AD;}
+  .pa .home .c b{color:#EDF1F2;}
+  .pa .home .c.major{border-color:#5BB8C4;}
+
+  /* 方案 B：柔雾玻璃，承载层玻璃、控件实色 */
+  .pb{background:linear-gradient(160deg,#14102B,#1E1440 55%,#2A1A55);color:#F3F0FF;}
+  .pb .topbar{background:rgba(255,255,255,0.07);border-bottom:1px solid rgba(255,255,255,0.16);}
+  .pb .pill,.pb .st{border:1px solid rgba(255,255,255,0.16);color:#BDB4DA;}
+  .pb .sw{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.16);}
+  .pb .sw span{color:#BDB4DA;}
+  .pb .sw span.on{background:linear-gradient(135deg,#F472B6,#8B5CF6);color:#F3F0FF;font-weight:800;}
+  .pb .st .dot{background:#7BD8A0;}
+  .pb .stick{background:#2A2440;border:1px solid rgba(255,255,255,0.16);box-shadow:inset 0 2px 8px rgba(0,0,0,0.45);}
+  .pb .stick::after{background:#3A3055;border:2px solid #A78BFA;}
+  .pb .dpad i{background:#2A2440;border:1px solid rgba(255,255,255,0.16);}
+  .pb .dpad .u{left:36%;top:0;width:28%;height:34%;border-radius:6px 6px 2px 2px;}
+  .pb .dpad .d{left:36%;bottom:0;width:28%;height:34%;border-radius:2px 2px 6px 6px;}
+  .pb .dpad .l{top:36%;left:0;height:28%;width:34%;border-radius:6px 2px 2px 6px;}
+  .pb .dpad .r{top:36%;right:0;height:28%;width:34%;border-radius:2px 6px 6px 2px;}
+  .pb .dpad .c{left:39%;top:39%;width:22%;height:22%;background:#14102B;}
+  .pb .abxy span{border:1px solid rgba(255,255,255,0.16);color:#14102B;}
+  .pb .abxy .y{background:#F0C674;}.pb .abxy .x{background:#67E8F9;}
+  .pb .abxy .b{background:#FB7185;}.pb .abxy .a{background:#7BD8A0;}
+  .pb .sh{background:#2A2440;border:1px solid rgba(255,255,255,0.16);color:#F3F0FF;}
+  .pb .sys{background:#2A2440;border:1px solid rgba(255,255,255,0.16);color:#BDB4DA;}
+  .pb .hub{background:linear-gradient(135deg,#F472B6,#8B5CF6);color:#F3F0FF;}
+  .pb .center-note{color:#BDB4DA;}
+  .pb .home{background:rgba(255,255,255,0.07);border-color:rgba(255,255,255,0.16);}
+  .pb .home .hl{color:#BDB4DA;}
+  .pb .home .c{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.16);color:#BDB4DA;}
+  .pb .home .c b{color:#F3F0FF;}
+  .pb .home .c.major{background:#2A2440;border-color:#A78BFA;}
+
+  /* 方案 C：拇指控制台 */
+  .pc{background:#121517;color:#F5F7F6;}
+  .pc .topbar{background:#1A1E20;border-bottom:1px solid #394044;}
+  .pc .pill,.pc .st{border:1px solid #394044;color:#A3ADAF;}
+  .pc .sw{background:#0C0F10;border:1px solid #394044;}
+  .pc .sw span{color:#A3ADAF;}
+  .pc .sw span.on{background:#E0B15C;color:#121517;font-weight:800;}
+  .pc .st .dot{background:#7FBE93;}
+  .pc .pad{position:relative;}
+  .arc{position:absolute;top:50%;width:190px;height:190px;border:1px solid #394044;border-radius:999px;transform:translateY(-50%);pointer-events:none;}
+  .arc.l{left:-96px;border-color:#E0B15C;}
+  .arc.r{right:-96px;border-color:#E0B15C;}
+  .pc .stick{background:#0C0F10;border:1px solid #394044;box-shadow:inset 0 2px 8px rgba(0,0,0,0.45);}
+  .pc .stick::after{background:#262B2E;border:2px solid #E0B15C;}
+  .pc .dpad i{background:#262B2E;border:1px solid #394044;}
+  .pc .dpad .u{left:36%;top:0;width:28%;height:34%;border-radius:6px 6px 2px 2px;}
+  .pc .dpad .d{left:36%;bottom:0;width:28%;height:34%;border-radius:2px 2px 6px 6px;}
+  .pc .dpad .l{top:36%;left:0;height:28%;width:34%;border-radius:6px 2px 2px 6px;}
+  .pc .dpad .r{top:36%;right:0;height:28%;width:34%;border-radius:2px 6px 6px 2px;}
+  .pc .dpad .c{left:39%;top:39%;width:22%;height:22%;background:#0C0F10;}
+  .pc .abxy span{border:1px solid #394044;color:#121517;}
+  .pc .abxy .y{background:#E0B15C;}.pc .abxy .x{background:#A3ADAF;}
+  .pc .abxy .b{background:#D98079;}.pc .abxy .a{background:#7FBE93;}
+  .pc .sh{background:#262B2E;border:1px solid #394044;color:#F5F7F6;}
+  .pc .sys{background:#262B2E;border:1px solid #394044;color:#A3ADAF;}
+  .pc .hub{background:#E0B15C;color:#121517;}
+  .pc .center-note{color:#A3ADAF;}
+  .pc .center-note b{color:#F5F7F6;font-size:14px;display:block;margin-bottom:4px;}
+  .pc .home{background:#1A1E20;border-color:#394044;}
+  .pc .home .hl{color:#A3ADAF;}
+  .pc .home .cards{align-items:stretch;}
+  .pc .home .c{background:#0C0F10;border:1px solid #394044;color:#A3ADAF;}
+  .pc .home .c b{color:#F5F7F6;}
+  .pc .home .c.major{background:#E0B15C;border-color:#E0B15C;}
+  .pc .home .c.major b{color:#121517;}
+
+  /* 对比表 */
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:56px;}
+  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--doc-border);vertical-align:top;}
+  th{font-size:12px;color:var(--doc-muted);font-weight:600;background:var(--doc-surface);}
+  th:first-child{width:130px;}
+  td:first-child{color:var(--doc-muted);}
+  td b{color:var(--doc-accent);font-weight:600;}
+  .rec{color:var(--doc-accent);font-size:11px;}
+
+  /* 待确认 */
+  .openq{background:var(--doc-surface);border:1px solid var(--doc-border);border-radius:20px;padding:24px 28px;margin-bottom:32px;}
+  .openq h2{font-size:16px;font-weight:600;margin-bottom:14px;}
+  .openq ol{margin-left:18px;font-size:12px;color:var(--doc-muted);}
+  .openq li{padding:5px 0;}
+  footer{font-size:11px;color:var(--doc-muted);border-top:1px solid var(--doc-border);padding-top:16px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <div>
+      <div class="kicker">PhonePad · 完全重设计方向选型</div>
+      <h1>三个方向，<span>三种改动尺度</span></h1>
+      <p class="lead">这个 App 的界面不是给用户看的，是给用户摸的。<b>眼睛在电脑屏幕上，手机只是手里的输入面。</b>所以三个方案的差别不在配色，而在「改多少」：从只换视觉层，到重排信息架构，再到重做交互范式。共同底座四件事与风格无关，选哪个都要先做。</p>
+    </div>
+    <div class="quick">
+      <h2>选型速览</h2>
+      <div class="row"><span class="tag">A</span><span class="nm">深空仪表</span><span class="ds">保留式现代化，只换视觉层，风险最低</span></div>
+      <div class="row"><span class="tag">B</span><span class="nm">柔雾玻璃</span><span class="ds">视觉与 IA 重构，推荐，修掉上一版 P0</span></div>
+      <div class="row"><span class="tag">C</span><span class="nm">拇指控制台</span><span class="ds">交互范式重做，最贴合盲操，风险最高</span></div>
+    </div>
+  </div>
+
+  <div class="sec-head"><h2>共同底座</h2><p>三方案都必须先完成，与风格无关</p></div>
+  <div class="base">
+    <div class="g"><span class="n">G1</span><div><h3>token 层</h3><p>新建 Color / Radius / Spacing / Type 四张表，关闭 dynamicColor，themes.xml 改 Dark，清空模板色。</p></div></div>
+    <div class="g"><span class="n">G2</span><div><h3>顶栏契约</h3><p>5 屏统一：主页 · 4 形态切换条（含 PPT）· 连接状态 · 震动 · 全屏，高度 56dp。</p></div></div>
+    <div class="g"><span class="n">G3</span><div><h3>盲操红线</h3><p>可点控件 ≥ 56dp、实色填充、press 态几何加明度双变化、玻璃不得落在可点控件上、补 contentDescription。</p></div></div>
+    <div class="g"><span class="n">G4</span><div><h3>功能对齐</h3><p>主页 4 卡、PPT、F1~F12、导航键、手势实时反馈、全屏、启动与断开、重新配对预警，一个不丢。</p></div></div>
+  </div>
+
+  <!-- 方案 A -->
+  <div class="scheme">
+    <div class="info">
+      <h2>A · 深空仪表</h2>
+      <div class="adj">克制 · 精确 · 仪器感 · 保留式现代化</div>
+      <dl>
+        <dt>主风格</dt><dd>科幻 HUD / 数据仪表盘，无叠加项</dd>
+        <dt>改什么</dt><dd>字阶与 8pt 栅格、颜色再校准、圆角体系、线性图标、刻度环定位锚</dd>
+        <dt>不改什么</dt><dd><b>Xbox 非对称布局、按键几何、全部 IA 与交互模型</b></dd>
+        <dt>核心机制</dt><dd>环形刻度让拇指不看屏幕也能找到摇杆中心</dd>
+        <dt>换 App 测试</dt><dd>刻度绑定拇指落点，换成记账工具即不成立</dd>
+      </dl>
+      <div class="chips"><i style="background:#0E1114"></i><i style="background:#171B1F"></i><i style="background:#23282D"></i><i style="background:#5BB8C4"></i><i style="background:#6FB98A"></i><i style="background:#D9A441"></i><i style="background:#D9736F"></i><i style="background:#EDF1F2"></i></div>
+      <div class="cost"><b>成本 低</b> · 风险 低 · 盲操保持最好 · <b>「完全重设计」感最弱</b>，适合先把地基修好</div>
+    </div>
+    <div class="stage">
+      <div class="cap"><span>手柄页样机 · 20:9 横屏</span><em>实体按键与刻度环全部保留</em></div>
+      <div class="phone pa">
+        <div class="topbar">
+          <div class="pill">主页</div>
+          <div class="sw"><span class="on">手柄</span><span>触控板</span><span>键盘</span><span>PPT</span></div>
+          <div class="st"><i class="dot"></i>已连接：MacBook Pro</div>
+          <div class="pill">震动 开</div>
+          <div class="pill">全屏</div>
+        </div>
+        <div class="pad">
+          <div class="col"><div class="stick"></div><div class="dpad"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><i class="c"></i></div></div>
+          <div class="col">
+            <div class="shoulders"><div class="sh">LT</div><div class="sh">LB</div><div class="sh">RB</div><div class="sh">RT</div></div>
+            <div class="sysrow"><div class="sys">V</div><div class="hub">X</div><div class="sys">M</div></div>
+            <div class="center-note">60Hz 上报 · 四态状态机</div>
+          </div>
+          <div class="col"><div class="abxy"><span></span><span class="y">Y</span><span></span><span class="x">X</span><span></span><span class="b">B</span><span></span><span class="a">A</span><span></span></div><div class="stick"></div></div>
+        </div>
+      </div>
+      <div class="home"><div class="hl">主页 · 四卡等权，只做视觉现代化</div><div class="cards"><div class="c"><b>游戏手柄</b><span>Xbox 布局</span></div><div class="c"><b>触控板</b><span>光标 · 滚轮</span></div><div class="c"><b>键盘</b><span>QWERTY</span></div><div class="c"><b>PPT 遥控</b><span>翻页 · 放映</span></div></div></div>
+    </div>
+  </div>
+
+  <!-- 方案 B -->
+  <div class="scheme rev">
+    <div class="info">
+      <h2>B · 柔雾玻璃 <span class="rec">推荐</span></h2>
+      <div class="adj">柔和 · 通透 · 有层次 · 推翻式视觉与 IA 重构</div>
+      <dl>
+        <dt>主风格</dt><dd>液态玻璃，叠加项：粉紫渐变仅用于容器与当前态</dd>
+        <dt>改什么</dt><dd>整套视觉语言、主页主次层级、切换条纳入 PPT、四态状态胶囊</dd>
+        <dt>核心修正</dt><dd><b>玻璃只做背景顶栏卡片说明层，所有可点控件实色高对比</b></dd>
+        <dt>不改什么</dt><dd>5 屏功能点、手势模型、HID 映射、60Hz 上报</dd>
+        <dt>换 App 测试</dt><dd>玻璃承载层下必须是实色盲操控件，换成内容型 App 即失去语义</dd>
+      </dl>
+      <div class="chips"><i style="background:#14102B"></i><i style="background:#2A1A55"></i><i style="background:#2A2440"></i><i style="background:#F472B6"></i><i style="background:#8B5CF6"></i><i style="background:#67E8F9"></i><i style="background:#7BD8A0"></i><i style="background:#FB7185"></i></div>
+      <div class="cost"><b>成本 中</b> · 风险 中 · 满足既有审美偏好且修掉上一版 P0 · Compose 无真实模糊，用半透明白加内描边近似</div>
+    </div>
+    <div class="stage">
+      <div class="cap"><span>手柄页样机 · 承载层玻璃，控件实色</span><em>粉紫为用户指定品牌色（品牌例外）</em></div>
+      <div class="phone pb">
+        <div class="topbar">
+          <div class="pill">主页</div>
+          <div class="sw"><span class="on">手柄</span><span>触控板</span><span>键盘</span><span>PPT</span></div>
+          <div class="st"><i class="dot"></i>已连接：MacBook Pro</div>
+          <div class="pill">震动 开</div>
+          <div class="pill">全屏</div>
+        </div>
+        <div class="pad">
+          <div class="col"><div class="stick"></div><div class="dpad"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><i class="c"></i></div></div>
+          <div class="col">
+            <div class="shoulders"><div class="sh">LT</div><div class="sh">LB</div><div class="sh">RB</div><div class="sh">RT</div></div>
+            <div class="sysrow"><div class="sys">V</div><div class="hub">X</div><div class="sys">M</div></div>
+            <div class="center-note">控件实色 · 玻璃不落到可点区域</div>
+          </div>
+          <div class="col"><div class="abxy"><span></span><span class="y">Y</span><span></span><span class="x">X</span><span></span><span class="b">B</span><span></span><span class="a">A</span><span></span></div><div class="stick"></div></div>
+        </div>
+      </div>
+      <div class="home"><div class="hl">主页 · 手柄为主卡 1.4 份宽，其余 1 份，打破等权</div><div class="cards"><div class="c major"><b>游戏手柄</b><span>Xbox 布局 · 最常用</span></div><div class="c"><b>触控板</b><span>光标 · 滚轮</span></div><div class="c"><b>键盘</b><span>QWERTY</span></div><div class="c"><b>PPT 遥控</b><span>翻页 · 放映</span></div></div></div>
+    </div>
+  </div>
+
+  <!-- 方案 C -->
+  <div class="scheme">
+    <div class="info">
+      <h2>C · 拇指控制台</h2>
+      <div class="adj">极简 · 触感 · 以手为先 · 推翻式交互范式重做</div>
+      <dl>
+        <dt>主风格</dt><dd>极简 Minimalism，叠加项：触觉凹陷凸起语言</dd>
+        <dt>改什么</dt><dd>放弃模拟实体手柄，控件沿双手拇指扫过弧排布，中央留白作容错区</dd>
+        <dt>IA 改动</dt><dd><b>主页改为常驻切换条加一个大启动区</b>，连接状态升为顶栏常驻胶囊</dd>
+        <dt>核心机制</dt><dd>琥珀弧导线标出拇指可达范围，凹陷槽提供物理定位感</dd>
+        <dt>换 App 测试</dt><dd>布局由双手横握推导，换成竖屏阅读 App 直接失效</dd>
+      </dl>
+      <div class="chips"><i style="background:#121517"></i><i style="background:#1A1E20"></i><i style="background:#262B2E"></i><i style="background:#0C0F10"></i><i style="background:#E0B15C"></i><i style="background:#7FBE93"></i><i style="background:#D98079"></i><i style="background:#F5F7F6"></i></div>
+      <div class="cost"><b>成本 高</b> · 风险 高 · 最贴合「手机即手柄」本质 · 手势识别与 HID 映射需重新验证误触</div>
+    </div>
+    <div class="stage">
+      <div class="cap"><span>手柄页样机 · 琥珀弧导线与中央留白</span><em>默认全屏，控件落在拇指弧上</em></div>
+      <div class="phone pc">
+        <div class="topbar">
+          <div class="pill">主页</div>
+          <div class="sw"><span class="on">手柄</span><span>触控板</span><span>键盘</span><span>PPT</span></div>
+          <div class="st"><i class="dot"></i>已连接：MacBook Pro</div>
+          <div class="pill">震动 开</div>
+        </div>
+        <div class="pad">
+          <div class="arc l"></div><div class="arc r"></div>
+          <div class="col"><div class="stick"></div><div class="dpad"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><i class="c"></i></div></div>
+          <div class="col">
+            <div class="center-note"><b>中央容错区</b>手指落点留白，不放置控件</div>
+            <div class="shoulders"><div class="sh">LT</div><div class="sh">LB</div><div class="sh">RB</div><div class="sh">RT</div></div>
+            <div class="sysrow"><div class="sys">V</div><div class="hub">X</div><div class="sys">M</div></div>
+          </div>
+          <div class="col"><div class="abxy"><span></span><span class="y">Y</span><span></span><span class="x">X</span><span></span><span class="b">B</span><span></span><span class="a">A</span><span></span></div><div class="stick"></div></div>
+        </div>
+      </div>
+      <div class="home"><div class="hl">主页 · 常驻切换条加一个大启动区，四张等权卡取消</div><div class="cards"><div class="c major"><b>启动蓝牙并允许被发现</b><span>当前形态：游戏手柄</span></div><div class="c"><b>触控板</b><span>切换</span></div><div class="c"><b>键盘</b><span>切换</span></div><div class="c"><b>PPT 遥控</b><span>切换</span></div></div></div>
+    </div>
+  </div>
+
+  <div class="sec-head"><h2>方案对比</h2><p>按改动尺度、盲操影响、落地成本排序</p></div>
+  <table>
+    <tr><th>维度</th><th>A 深空仪表</th><th>B 柔雾玻璃 <span class="rec">推荐</span></th><th>C 拇指控制台</th></tr>
+    <tr><td>改动尺度</td><td>视觉层，杠杆 1~5</td><td><b>视觉与 IA，杠杆 1~6</b></td><td>交互范式，杠杆 1~7</td></tr>
+    <tr><td>信息架构</td><td>完全保留</td><td>保留 5 屏，主页分主次</td><td>主页改为切换条加启动区</td></tr>
+    <tr><td>盲操</td><td>最好，几何不变</td><td>好，控件实色且 ≥ 56dp</td><td>最好，按拇指弧重排</td></tr>
+    <tr><td>视觉焕新</td><td>弱</td><td><b>强</b></td><td>强，且语义最贴产品</td></tr>
+    <tr><td>Compose 成本</td><td>低</td><td>中，玻璃用半透明白近似</td><td>高，需重验手势与误触</td></tr>
+    <tr><td>风险</td><td>低</td><td>中</td><td>高</td></tr>
+    <tr><td>适合</td><td>先修地基再谈风格</td><td><b>要焕新又不丢肌肉记忆</b></td><td>愿意为盲操体验重做一遍</td></tr>
+  </table>
+
+  <div class="openq">
+    <h2>待确认（5 条）</h2>
+    <ol>
+      <li>选哪个方案：A / B / C，影响规格 §4 至 §7 全部内容。</li>
+      <li>「完全重新设计」是否允许改交互模型（方案 C 的拇指弧），影响 §2 §7 §8。</li>
+      <li>粉紫渐变是必须保留的品牌资产还是可选，影响 §4 与 §5.2。</li>
+      <li>切换预警文案措辞，以及是否需要 macOS 需删除配对重连的详细说明，影响 §3。</li>
+      <li>落地顺序：先做 token 重构，还是先出 5 屏视觉稿，影响共同底座执行顺序。</li>
+    </ol>
+  </div>
+
+  <footer>PhonePad UI 重设计选型页 · 单文件内联样式，无外链资源 · 配套 DESIGN-SPEC.md · 本页未改动现有设计稿与 Compose 代码</footer>
+</div>
+</body>
+</html>

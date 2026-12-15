@@ -29,6 +29,12 @@
 - 一键 Ctrl+Alt+Del
 - 事件驱动发送：按下→抬起成对入队逐个上报，无事件时低频待机
 
+### 📺 PPT 遥控模式
+- 复用键盘 HID 形态（同一描述符），从键盘模式进入**无需重新配对**
+- 两个超大翻页按钮：上一页（PgUp）/ 下一页（PgDn），Keynote / PowerPoint 通用
+- 放映控制：Esc 退出、F5 播放（PowerPoint）、B 黑屏、W 白屏、Space 前进
+- 方向键 ←↑↓→ 辅助定位
+
 ### 📳 通用
 - 按键按下/抬起均有震动反馈（抬起更轻），摇杆仅在方向跨入新扇区（45°）时震动一次，强度随偏离量变化，固定方向保持不震；开关状态持久化
 - 手柄 ↔ 触控板 ↔ 键盘实时切换（注销后自动以新描述符重注册）；各模式页顶栏内置快速切换条
@@ -49,7 +55,7 @@
 2. 点击任意形态卡片：首次使用会请求蓝牙权限并弹「可被发现」（300 秒），确认后即以该形态注册
 3. 在电脑的蓝牙设置中搜索手机蓝牙名，点击配对
 4. 配对成功后显示「已连接：设备名」，即可开始使用
-5. 顶栏的「主页」按钮可随时返回重新选择形态；各模式页顶栏还有**三形态切换条**（🎮 / 🖱 / ⌨️），点击直接切换无需回主页，「全屏」按钮隐藏系统栏
+5. 顶栏的「主页」按钮可随时返回重新选择形态；5 屏顶栏统一内置**四形态切换条**（手柄 / 触控板 / 键盘 / PPT），点击直接切换无需回主页；切换描述符前会弹「重新配对」预警，可勾选「不再提示」。「全屏」按钮隐藏系统栏并拉大控件间距
 
 > 提示：
 > - App 必须保持前台且屏幕点亮，退到后台系统会自动注销 HID，回到前台自动重新注册
@@ -70,14 +76,30 @@ app/src/main/java/com/abeing/phonepad/
 │   ├── MouseState.kt               # 鼠标状态 → 4 字节报告打包
 │   └── KeyboardState.kt            # 键盘状态 → 8 字节报告打包
 └── ui/                          # Compose UI 层
-    ├── HomeScreen.kt            # 主页：手柄/触控板/键盘选择卡片 + 共享启动授权逻辑
+    ├── HomeScreen.kt            # 主页：手柄/触控板/键盘/PPT 遥控选择卡片 + 共享启动授权逻辑
     ├── GamepadScreen.kt         # Xbox 风格手柄界面
     ├── TouchpadScreen.kt        # 触控板界面 + 手势识别
-    ├── KeyboardScreen.kt        # 键盘界面：输入框 + 特殊按键面板
+    ├── KeyboardScreen.kt        # 键盘界面：屏幕 QWERTY + 功能键面板
+    ├── PresenterScreen.kt       # PPT 遥控界面：复用键盘形态的大按钮翻页遥控
+    ├── PhonePadChrome.kt        # 5 屏共用骨架、顶栏契约、四态胶囊、盲操控件、切换预警
     ├── VirtualJoystick.kt       # 纯 Canvas 虚拟摇杆
     ├── HapticController.kt      # 震动反馈 + LocalHaptic 注入
-    └── theme/                   # 主题 / 颜色 / 字体
+    └── theme/                   # Color / Radius / Spacing / Type 四表 + Theme
 ```
+
+### 设计稿与规格（翠影玻璃 v2，已落地）
+
+| 文件 | 内容 |
+|---|---|
+| `DESIGN-SPEC.md` | 重设计规格：三方案选型、共同底座 G1~G4、v2 绿色主题决策、§5 设计 token、§6 组件清单、§7 布局、§8 交互、§9 验收清单 |
+| `preview/redesign-options.html` | 三方案可预览选型页（A 深空仪表 / B 翠影玻璃 / C 拇指控制台） |
+| `preview/redesign-5screens.html` | **视觉验收基准**：方案 B 绿色主题 5 屏高保真稿（主页 / 手柄 / 触控板 / 键盘 / PPT 遥控） |
+| `preview/ui-redesign.html` | 早期粉紫玻璃拟态 4 屏提案，已被 v2 取代，勿直接落地 |
+| `preview/xbox_ui_preview.html` | 旧 Xbox 风格手柄视觉参考 |
+| `ui/theme/` | token 四表 `Color.kt / Radius.kt / Spacing.kt / Type.kt`；`Theme.kt` 固定深色并关闭 `dynamicColor` |
+| `ui/PhonePadChrome.kt` | 5 屏共用骨架与顶栏契约：`PadMode`、`ModeSwitcher`（4 项含 PPT）、`StatusCapsule`（四态）、`BlindKey`、`GlassPanel`、`SwitchWarningOverlay` |
+
+实现要点：绿色主题色板与三段夜幕渐变为唯一颜色来源，颜色不再硬编码在各个 Screen；玻璃只做背景、顶栏、卡片、说明层，可点控件一律实色并带 `contentDescription`；press 态同时有 `scale .94` 与面明度变化；编辑键、F1~F12、导航键、修饰键锁定、触控板实时手势反馈、全屏与启动/断开全部保留。HID 层（`hid/`）未改动。
 
 ## 技术要点
 

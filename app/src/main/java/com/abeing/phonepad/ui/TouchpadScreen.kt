@@ -1,20 +1,19 @@
 package com.abeing.phonepad.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,8 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -31,17 +29,15 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.abeing.phonepad.hid.BluetoothHidController
-import com.abeing.phonepad.hid.HidMode
-import com.abeing.phonepad.hid.HidStatus
+import com.abeing.phonepad.ui.theme.PadColors
+import com.abeing.phonepad.ui.theme.PadFont
+import com.abeing.phonepad.ui.theme.PadShapes
+import com.abeing.phonepad.ui.theme.PadSpace
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
-
-// 触控板配色沿用 Xbox 深灰主题
-private val PadBase = Color(0xFF17191C)
 
 /** 点按判定：总位移小于 tapSlop 且时长小于该值视为点按（左键 / 右键）。 */
 private const val TAP_MAX_MS = 220L
@@ -52,32 +48,22 @@ private const val WHEEL_DIVIDER = 40f
 /** 固定灵敏度（灵敏度滑条已移除）。 */
 private const val DEFAULT_SENSITIVITY = 1.0f
 
+/**
+ * 触控板：全屏凹陷手势面 + 顶部悬浮控件 + 底部实时反馈。
+ * 手势面是实色交互面而非玻璃；玻璃只用于顶栏、反馈条等承载层。
+ */
 @Composable
 fun TouchpadScreen(
     controller: BluetoothHidController,
     onBackToHome: () -> Unit,
-    onSwitchMode: (HidMode) -> Unit = {},
+    onNavigate: (PadMode) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
     val haptic = remember { HapticController(context) }
+    val startHid = rememberHidStartAction(controller)
     var lastGesture by remember { mutableStateOf("等待手势…") }
-
     val scope = rememberCoroutineScope()
 
-    val statusText = when (val s = hidStatus) {
-        is HidStatus.Connected -> "已连接 ${s.deviceName}"
-        HidStatus.Registered -> "已注册 · 等待电脑连接"
-        HidStatus.Registering -> "注册中…"
-        HidStatus.BluetoothOff -> "蓝牙未开启"
-        HidStatus.PermissionDenied -> "缺少蓝牙权限"
-        HidStatus.Unsupported -> "设备不支持 HID"
-        HidStatus.Error -> "注册失败，请重试"
-        HidStatus.Idle -> "未注册"
-    }
-    val connected = hidStatus is HidStatus.Connected
-
-    // 左键：拖拽时保持按下；点按时短暂按下再抬起
     fun holdLeft(down: Boolean) {
         controller.setMouseButtons(left = down, right = false)
         if (down) haptic.keyPress()
@@ -98,92 +84,139 @@ fun TouchpadScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(PadBase, Color(0xFF202429), PadBase)
-                )
-            )
+    PhonePadScaffold(
+        current = PadMode.TOUCHPAD,
+        controller = controller,
+        haptic = haptic,
+        onHome = onBackToHome,
+        onNavigate = onNavigate,
+        onRequestStart = { startHid(null) }
     ) {
-        // 全屏触控板手势层
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    touchpadGestures(
-                        sensitivity = { DEFAULT_SENSITIVITY },
-                        onMove = { dx, dy -> controller.addMouseDelta(dx, dy) },
-                        onWheel = { delta -> controller.addMouseWheel(delta) },
-                        onLeftHold = ::holdLeft,
-                        onLeftTap = ::tapLeft,
-                        onRightTap = ::tapRight,
-                        onGesture = { lastGesture = it },
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 全屏手势面：凹陷实色面 + 1px 内描边
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = PadSpace.TopBar + PadSpace.S3,
+                        start = PadSpace.S3,
+                        end = PadSpace.S3,
+                        bottom = PadSpace.S3
                     )
-                }
-        )
-
-        // 中央提示（无指针输入，手势可穿透）
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "触控板",
-                color = Color.White.copy(alpha = 0.16f),
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = lastGesture,
-                color = XboxGreenLite.copy(alpha = 0.75f),
-                fontSize = 13.sp,
-            )
-        }
-
-        // 顶部悬浮按钮层：区域内所有指针事件全部吞掉，
-        // 防止点按钮/状态横幅时误触发触控板的鼠标点击
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .safeDrawingPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            event.changes.forEach { it.consume() }
-                            if (event.changes.none { it.pressed }) break
-                        }
+                    .clip(PadShapes.Card)
+                    .background(PadColors.BgRaised)
+                    .border(PadSpace.Stroke, PadColors.GlassBorder, PadShapes.Card)
+                    .pointerInput(Unit) {
+                        touchpadGestures(
+                            sensitivity = { DEFAULT_SENSITIVITY },
+                            onMove = { dx, dy -> controller.addMouseDelta(dx, dy) },
+                            onWheel = { delta -> controller.addMouseWheel(delta) },
+                            onLeftHold = ::holdLeft,
+                            onLeftTap = ::tapLeft,
+                            onRightTap = ::tapRight,
+                            onGesture = { lastGesture = it },
+                        )
                     }
-                },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ModeButton(label = "← 主页", onClick = onBackToHome)
-            Spacer(modifier = Modifier.width(10.dp))
-            StatusBanner(
-                text = statusText,
-                connected = connected,
-                modifier = Modifier.weight(1f, fill = false)
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            ModeSwitcher(current = HidMode.TOUCHPAD, onSelect = onSwitchMode)
-            Spacer(modifier = Modifier.width(8.dp))
-            HapticToggle(enabled = haptic.enabled, onToggle = { haptic.toggle() })
-        }
 
-        // 底部手势说明（无指针输入，手势可穿透）
-        Text(
-            text = "点按=左键 · 双指点按=右键 · 双指滑动=滚轮 · 长按拖动=左键拖拽",
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .safeDrawingPadding()
-                .padding(bottom = 8.dp),
-            color = Color.White.copy(alpha = 0.45f),
-            fontSize = 11.sp,
-        )
+            // 中央提示与实时手势文本（无指针输入，手势可穿透）
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "触控板",
+                    color = PadColors.GlassBorder,
+                    fontSize = PadFont.Display,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = lastGesture,
+                    color = PadColors.BrandLite,
+                    fontSize = PadFont.H2
+                )
+            }
+
+            // 顶部悬浮控件：区域内空白指针事件全部吞掉，防止误触发鼠标点击
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(
+                        top = PadSpace.TopBar + PadSpace.S2,
+                        start = PadSpace.S3,
+                        end = PadSpace.S3
+                    )
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                event.changes.forEach { it.consume() }
+                                if (event.changes.none { it.pressed }) break
+                            }
+                        }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PadSpace.S2)
+            ) {
+                BlindKey(
+                    label = "左键",
+                    modifier = Modifier.heightIn(min = PadSpace.TouchMin).widthIn(min = PadSpace.TouchMin),
+                    fontSize = PadFont.Micro,
+                    onTap = { tapLeft() }
+                )
+                BlindKey(
+                    label = "右键",
+                    modifier = Modifier.heightIn(min = PadSpace.TouchMin).widthIn(min = PadSpace.TouchMin),
+                    fontSize = PadFont.Micro,
+                    onTap = { tapRight() }
+                )
+                BlindKey(
+                    label = "滚轮 +",
+                    modifier = Modifier.heightIn(min = PadSpace.TouchMin).widthIn(min = PadSpace.TouchMin),
+                    fontSize = PadFont.Micro,
+                    onTap = { controller.addMouseWheel(1f) }
+                )
+                Box(modifier = Modifier.weight(1f))
+                Text(
+                    text = "灵敏度 1.0",
+                    color = PadColors.TextSecondary,
+                    fontSize = PadFont.Micro
+                )
+            }
+
+            // 手势说明（可穿透）
+            Text(
+                text = "单指移动 · 点按左键 · 双指点按右键 · 双指滑动滚轮 · 长按拖动",
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = PadSpace.S6),
+                color = PadColors.TextSecondary,
+                fontSize = PadFont.Micro
+            )
+
+            // 底部实时反馈条
+            GlassPanel(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(PadSpace.S3),
+                shape = PadShapes.Control
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = PadSpace.S4, vertical = PadSpace.S2),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PadSpace.S3)
+                ) {
+                    Text(text = "实时手势", color = PadColors.TextSecondary, fontSize = PadFont.Micro)
+                    Text(
+                        text = lastGesture,
+                        color = PadColors.BrandLite,
+                        fontSize = PadFont.H2,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(text = "灵敏度 1.0", color = PadColors.TextSecondary, fontSize = PadFont.Micro)
+                }
+            }
+        }
     }
 }
 
