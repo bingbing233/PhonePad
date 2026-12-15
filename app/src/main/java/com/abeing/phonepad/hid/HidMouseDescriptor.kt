@@ -19,11 +19,13 @@ object HidMouseDescriptor {
     private fun b(vararg bytes: Int): ByteArray = ByteArray(bytes.size) { bytes[it].toByte() }
 
     /**
-     * 描述符字节流：
+     * 描述符字节流（与 Linux 内核文档的标准鼠标描述符完全一致，macOS 兼容性最好）：
      *  - Usage Page (Generic Desktop) / Usage (Mouse)
      *  - Button 1..3（1 位 ×3 + 5 位填充）
-     *  - X/Y 相对位移（8 位有符号 ×2）
-     *  - Wheel 垂直滚轮（8 位有符号）
+     *  - X/Y/Wheel 相对位移（8 位有符号 ×3，合并为单个 Input 项）
+     *
+     * 注意：不要把 Wheel 拆成单独的 Input 项，部分 macOS 版本解析非标准分组时
+     * 会丢按键位。改过描述符后，主机端必须删除配对重新配对才会重新读取。
      */
     val DESCRIPTOR: ByteArray = b(
         0x05, 0x01,       // Usage Page (Generic Desktop)
@@ -40,22 +42,17 @@ object HidMouseDescriptor {
         0x75, 0x01,       //     Report Size (1)
         0x95, 0x03,       //     Report Count (3)
         0x81, 0x02,       //     Input (Data, Var, Abs)
-        0x75, 0x01,       //     Report Size (1)
-        0x95, 0x05,       //     Report Count (5)
-        0x81, 0x03,       //     Input (Const, Var, Abs) —— 位对齐填充
+        0x75, 0x05,       //     Report Size (5)
+        0x95, 0x01,       //     Report Count (1)
+        0x81, 0x01,       //     Input (Const, Arr, Abs) —— 位对齐填充
         0x05, 0x01,       //     Usage Page (Generic Desktop)
         0x09, 0x30,       //     Usage (X)
         0x09, 0x31,       //     Usage (Y)
-        0x15, 0x81,       //     Logical Minimum (-127)
-        0x25, 0x7F,       //     Logical Maximum (127)
-        0x75, 0x08,       //     Report Size (8)
-        0x95, 0x02,       //     Report Count (2)
-        0x81, 0x06,       //     Input (Data, Var, Rel)
         0x09, 0x38,       //     Usage (Wheel)
         0x15, 0x81,       //     Logical Minimum (-127)
         0x25, 0x7F,       //     Logical Maximum (127)
         0x75, 0x08,       //     Report Size (8)
-        0x95, 0x01,       //     Report Count (1)
+        0x95, 0x03,       //     Report Count (3)
         0x81, 0x06,       //     Input (Data, Var, Rel)
         0xC0,             //   End Collection (Physical)
         0xC0              // End Collection (Application)

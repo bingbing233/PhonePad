@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -68,8 +69,10 @@ fun VirtualJoystick(
                         val ny = (-clamped.y / maxR).coerceIn(-1f, 1f)
                         knob = Offset(nx, ny)
                         onMove(nx, ny)
-                        // 拖动时按节流节奏轻震，强度随偏离量变化（controller 内部限频）
-                        haptic?.stickTick(hypot(nx, ny))
+                        // 仅在方向跨入新扇区（45°）时震动一次，固定方向保持不震
+                        val intensity = hypot(nx, ny)
+                        val angleDeg = Math.toDegrees(atan2(ny.toDouble(), nx.toDouble())).toFloat()
+                        haptic?.stickDirection(intensity, angleDeg)
                     }
 
                     update(down.position)
@@ -82,6 +85,7 @@ fun VirtualJoystick(
                     }
                     knob = Offset.Zero
                     onMove(0f, 0f)
+                    haptic?.stickReset()
                 }
             },
         contentAlignment = Alignment.Center

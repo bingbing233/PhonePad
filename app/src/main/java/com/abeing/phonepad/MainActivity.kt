@@ -7,14 +7,20 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.abeing.phonepad.hid.BluetoothHidController
 import com.abeing.phonepad.hid.HidMode
 import com.abeing.phonepad.ui.GamepadScreen
+import com.abeing.phonepad.ui.HomeScreen
 import com.abeing.phonepad.ui.TouchpadScreen
 import com.abeing.phonepad.ui.theme.PhonePadTheme
+
+/** 页面路由：主页选形态，点击后进入对应页面。 */
+private enum class PhoneScreen { HOME, GAMEPAD, TOUCHPAD }
 
 class MainActivity : ComponentActivity() {
 
@@ -26,20 +32,30 @@ class MainActivity : ComponentActivity() {
         controller = BluetoothHidController(this)
 
         // 注册放在 onResume：它一定在 onCreate 之后执行，避免 onCreate + onResume
-        // 各调一次 start() 造成重复注册。权限由 GamepadScreen 申请，授权后 onResume 会重新触发。
+        // 各调一次 start() 造成重复注册。权限由主页/手柄页申请，授权后 onResume 会重新触发。
 
         setContent {
             PhonePadTheme {
-                // 按 HID 设备形态路由：手柄 / 触控板
-                val mode by controller.mode.collectAsState()
-                when (mode) {
-                    HidMode.GAMEPAD -> GamepadScreen(
+                var screen by remember { mutableStateOf(PhoneScreen.HOME) }
+                when (screen) {
+                    PhoneScreen.HOME -> HomeScreen(
                         controller,
-                        onOpenTouchpad = { controller.switchMode(HidMode.TOUCHPAD) }
+                        onStartGamepad = {
+                            controller.switchMode(HidMode.GAMEPAD)
+                            screen = PhoneScreen.GAMEPAD
+                        },
+                        onStartTouchpad = {
+                            controller.switchMode(HidMode.TOUCHPAD)
+                            screen = PhoneScreen.TOUCHPAD
+                        }
                     )
-                    HidMode.TOUCHPAD -> TouchpadScreen(
+                    PhoneScreen.GAMEPAD -> GamepadScreen(
                         controller,
-                        onBackToGamepad = { controller.switchMode(HidMode.GAMEPAD) }
+                        onBackToHome = { screen = PhoneScreen.HOME }
+                    )
+                    PhoneScreen.TOUCHPAD -> TouchpadScreen(
+                        controller,
+                        onBackToHome = { screen = PhoneScreen.HOME }
                     )
                 }
             }

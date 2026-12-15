@@ -82,6 +82,12 @@ class BluetoothHidController(private val context: Context) {
     @Volatile
     private var switchPending = false
 
+    // 注册看门狗：registerApp 之后系统的 onAppStatusChanged 回调可能永远不来
+    //（部分机型在切换描述符重注册时会静默失败），若不清掉 registrationPending，
+    // start() 的去重逻辑会拦掉所有重试，UI 将永远停在"注册中"。
+    private var watchdogJob: Job? = null
+    private var registerAttempts = 0
+
     // ---- 触控板（鼠标）输入累积 ----
     private val mouseLock = Any()
     private var mouseLeft = false
@@ -112,6 +118,10 @@ class BluetoothHidController(private val context: Context) {
             mousePendingWheel += delta
         }
     }
+
+    // 上一次成功发出的鼠标报告。null 表示需要强制发送（刚重连/刚切换模式）。
+    // 仅在发送协程内读写，无需加锁。
+    private var lastSentMouseState: MouseState? = null
 
     /** 取走并清零累积的鼠标输入，保留小数余量到下一帧。 */
     private fun takeMouseReport(): MouseState {
@@ -171,19 +181,25 @@ class BluetoothHidController(private val context: Context) {
             Log.w(TAG, "onAppStatusChanged: registered=$registered, device=$pluggedDevice")
             appRegistered = registered
             registrationPending = false
+            watchdogJob?.cancel()
             if (registered) {
+                registerAttempts = 0
                 _status.value = HidStatus.Registered
                 pluggedDevice?.let { onDeviceConnected(it) }
             } else {
                 stopSending()
                 connectedDevice = null
                 if (switchPending) {
-                    // 模式切换：注销完成，立即以新模式（新描述符）重注册
-                    Log.w(TAG, "onAppStatusChanged: 模式切换注销完成，重注册 mode=${_mode.value}")
+                    // 模式切换：注销完成。先稍等协议栈清理旧 SDP 记录，
+                    // 立即重注册在部分机型上会被静默吞掉（回调永不来）。
+                    Log.w(TAG, "onAppStatusChanged: 模式切换注销完成，延时重注册 mode=${_mode.value}")
                     switchPending = false
                     appRegistered = false
                     registrationPending = false
-                    hidDevice?.let { registerHidApp(it) }
+                    scope.launch {
+                        delay(SWITCH_REREGISTER_DELAY_MS)
+                        hidDevice?.let { registerHidApp(it) }
+                    }
                 } else {
                     _status.value = HidStatus.Idle
                 }
@@ -222,7 +238,7 @@ class BluetoothHidController(private val context: Context) {
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun switchMode(newMode: HidMode) {
         if (newMode == _mode.value) return
-        Log.w(TAG, "switchMode: $_mode.value -> $newMode")
+        Log.w(TAG, "switchMode: ${_mode.value} -> $newMode")
         _mode.value = newMode
         stopSending()
         connectedDevice = null
@@ -232,13 +248,19 @@ class BluetoothHidController(private val context: Context) {
             _status.value = HidStatus.PermissionDenied
             return
         }
-        if (appRegistered) {
-            // 已注册：注销后由回调触发重注册
+        if (appRegistered || registrationPending) {
+            // 已注册或注册请求进行中：都先注销。
+            // 注册中切换尤其重要：否则回调到来时仍以旧模式的描述符注册，
+            // 导致 UI 显示触控板、实际注册的却是手柄。
             switchPending = true
             registrationPending = false
             appRegistered = false
-            @Suppress("MissingPermission")
-            hid.unregisterApp()
+            try {
+                @Suppress("MissingPermission")
+                hid.unregisterApp()
+            } catch (e: Exception) {
+                Log.w(TAG, "switchMode: unregisterApp 异常（可能尚未注册成功），等待看门狗兜底", e)
+            }
         } else if (!registrationPending) {
             // 未注册（如刚切回前台）：直接以新模式注册
             registerHidApp(hid)
@@ -283,10 +305,12 @@ class BluetoothHidController(private val context: Context) {
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun stop() {
         stopSending()
+        watchdogJob?.cancel()
         connectedDevice = null
         appRegistered = false
         registrationPending = false
         switchPending = false
+        registerAttempts = 0
         if (hasConnectPermission()) {
             hidDevice?.unregisterApp()
         }
@@ -295,6 +319,7 @@ class BluetoothHidController(private val context: Context) {
 
     fun release() {
         stopSending()
+        watchdogJob?.cancel()
         if (proxyAttached) {
             adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, hidDevice)
             proxyAttached = false
@@ -321,12 +346,14 @@ class BluetoothHidController(private val context: Context) {
         _status.value = HidStatus.Registering
         registrationPending = true
         val isTouchpad = _mode.value == HidMode.TOUCHPAD
+        val descriptor =
+            if (isTouchpad) HidMouseDescriptor.DESCRIPTOR else HidReportDescriptor.DESCRIPTOR
         val sdp = BluetoothHidDeviceAppSdpSettings(
             if (isTouchpad) "PhonePad Touchpad" else "PhonePad Gamepad",
             if (isTouchpad) "Virtual Bluetooth touchpad (mouse)" else "Virtual Xbox-style game controller",
             "PhonePad",
             if (isTouchpad) BluetoothHidDevice.SUBCLASS1_MOUSE else BluetoothHidDevice.SUBCLASS1_NONE,
-            if (isTouchpad) HidMouseDescriptor.DESCRIPTOR else HidReportDescriptor.DESCRIPTOR
+            descriptor
         )
         // Qos 传 null 由系统使用默认值（文档允许）
         val accepted = try {
@@ -337,13 +364,47 @@ class BluetoothHidController(private val context: Context) {
             _status.value = HidStatus.PermissionDenied
             return
         }
-        Log.w(TAG, "registerApp accepted=$accepted, descriptorSize=${HidReportDescriptor.DESCRIPTOR.size}")
+        Log.w(TAG, "registerApp accepted=$accepted, mode=${_mode.value}, descriptorSize=${descriptor.size}")
         // 关键：AOSP 文档明确说明注册成功与否由 onAppStatusChanged 回调决定，
         // 与该方法返回值无关。返回 false 时不能立即判 Error，否则会覆盖掉
         // 紧随其后的 registered=true 回调所设置的正确状态。这里保持 Registering，
         // 由回调来落地最终状态；若系统始终不回调，退后台再回前台会重新尝试。
         if (!accepted) {
             Log.w(TAG, "registerApp 返回 false，等待 onAppStatusChanged 回调确认最终状态")
+        }
+        armRegisterWatchdog()
+    }
+
+    /**
+     * 注册看门狗：超时未收到 onAppStatusChanged(registered=true) 则重试，
+     * 重试次数用尽判定失败。没有它，部分机型切换描述符重注册时系统回调
+     * 永远不来，registrationPending 卡死为 true，UI 会永远停在"注册中"。
+     */
+    private fun armRegisterWatchdog() {
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch {
+            delay(REGISTER_TIMEOUT_MS)
+            if (!registrationPending && !switchPending) return@launch
+            registerAttempts++
+            Log.w(TAG, "注册超时无回调，重试第 $registerAttempts 次 (pending=$registrationPending, switch=$switchPending)")
+            if (registerAttempts >= MAX_REGISTER_ATTEMPTS) {
+                registrationPending = false
+                switchPending = false
+                _status.value = HidStatus.Error
+                return@launch
+            }
+            registrationPending = false
+            // 先清掉可能残留的半注册状态，再以当前 mode 的描述符重试
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && hasConnectPermission()) {
+                try {
+                    @Suppress("MissingPermission")
+                    hidDevice?.unregisterApp()
+                } catch (_: Exception) {
+                }
+            }
+            delay(SWITCH_REREGISTER_DELAY_MS)
+            switchPending = false
+            hidDevice?.let { registerHidApp(it) }
         }
     }
 
@@ -370,19 +431,37 @@ class BluetoothHidController(private val context: Context) {
                 if (device != null && hid != null && hasConnectPermission()) {
                     @Suppress("MissingPermission")
                     when (_mode.value) {
-                        HidMode.GAMEPAD -> hid.sendReport(
-                            device,
-                            HidReportDescriptor.REPORT_ID,
-                            currentState.toReport()
-                        )
-                        HidMode.TOUCHPAD -> hid.sendReport(
-                            device,
-                            HidMouseDescriptor.REPORT_ID,
-                            takeMouseReport().toReport()
-                        )
+                        HidMode.GAMEPAD -> {
+                            hid.sendReport(
+                                device,
+                                HidReportDescriptor.REPORT_ID,
+                                currentState.toReport()
+                            )
+                            delay(GAMEPAD_SEND_INTERVAL_MS)
+                        }
+                        HidMode.TOUCHPAD -> {
+                            // 事件驱动发送：位移/滚轮/按键任一变化立即上报，
+                            // 光标跟手性远好于固定 60Hz 轮询；无变化进入低频待机。
+                            // lastSentMouseState 为 null（刚重连/切模式）时强制发一次，
+                            // 让主机拿到当前真实状态。
+                            val state = takeMouseReport()
+                            if (state != lastSentMouseState) {
+                                val ok = hid.sendReport(
+                                    device,
+                                    HidMouseDescriptor.REPORT_ID,
+                                    state.toReport()
+                                )
+                                if (ok) lastSentMouseState = state
+                                else Log.w(TAG, "sendReport(mouse) 失败：主机可能已断开或协议栈异常")
+                                delay(MOUSE_ACTIVE_DELAY_MS)
+                            } else {
+                                delay(MOUSE_IDLE_DELAY_MS)
+                            }
+                        }
                     }
+                } else {
+                    delay(GAMEPAD_SEND_INTERVAL_MS)
                 }
-                delay(SEND_INTERVAL_MS)
             }
         }
     }
@@ -390,10 +469,29 @@ class BluetoothHidController(private val context: Context) {
     private fun stopSending() {
         sendJob?.cancel()
         sendJob = null
+        // 断连/切模式后主机侧状态未知，下次连接强制先发一份当前状态
+        lastSentMouseState = null
     }
 
     companion object {
         private const val TAG = "PhonePadHid"
-        private const val SEND_INTERVAL_MS = 16L // 约 60Hz
+
+        /** 手柄模式固定发送间隔（约 60Hz）。 */
+        private const val GAMEPAD_SEND_INTERVAL_MS = 16L
+
+        /** 鼠标模式有变化时的发送间隔（事件驱动，上限约 250Hz，实际由手势事件频率决定）。 */
+        private const val MOUSE_ACTIVE_DELAY_MS = 4L
+
+        /** 鼠标模式无变化时的待机轮询间隔。 */
+        private const val MOUSE_IDLE_DELAY_MS = 15L
+
+        /** 注册看门狗超时：超过该时间未收到系统回调即判定本次注册无响应。 */
+        private const val REGISTER_TIMEOUT_MS = 6_000L
+
+        /** 注销后延迟重注册的间隔：给协议栈时间清理旧 SDP 记录。 */
+        private const val SWITCH_REREGISTER_DELAY_MS = 500L
+
+        /** 看门狗最大重试次数（含首次），超过后置为 Error。 */
+        private const val MAX_REGISTER_ATTEMPTS = 3
     }
 }

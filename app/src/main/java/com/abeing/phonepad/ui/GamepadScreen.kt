@@ -1,18 +1,11 @@
 package com.abeing.phonepad.ui
 
-import android.Manifest
 import android.app.Activity
-import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
-import android.os.Build
-import android.widget.Toast
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,13 +74,14 @@ private val ShellLite = Color(0xFF3A3F44)
 @Composable
 fun GamepadScreen(
     controller: BluetoothHidController,
-    onOpenTouchpad: () -> Unit = {},
+    onBackToHome: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val hidStatus by controller.status.collectAsState(initial = HidStatus.Idle)
     var state by remember { mutableStateOf(GamepadState()) }
     val haptic = remember { HapticController(context) }
     var isFullscreen by remember { mutableStateOf(false) }
+    val startHid = rememberHidStartAction(controller)
 
     // 每次状态变化同步给控制器（由其内部循环以 60Hz 发送）
     LaunchedEffect(state) {
@@ -112,57 +106,6 @@ fun GamepadScreen(
         }
     }
     val groupGap = if (isFullscreen) 72.dp else 20.dp
-
-    // 请求「蓝牙可被发现」：系统弹窗询问，同意后手机在 DURATION 秒内可被 PC 搜到，
-    // 且 App 保持前台（退到系统蓝牙设置页会导致 HID 注册被注销，所以必须在 App 内申请）。
-    val discoverableLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val duration = result.resultCode
-        if (duration > 0) {
-            Toast.makeText(context, "可被发现 $duration 秒 · 请在电脑上搜索手机蓝牙名", Toast.LENGTH_LONG).show()
-        } else {
-            Toast.makeText(context, "未开启可被发现，电脑可能搜不到手机", Toast.LENGTH_LONG).show()
-        }
-        // 无论用户是否同意，都在前台继续注册 HID（可被发现只影响搜索，不影响注册）
-        controller.start()
-    }
-
-    fun requestDiscoverableAndStart() {
-        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE)
-                as? android.bluetooth.BluetoothManager)?.adapter
-        if (adapter?.isEnabled == true) {
-            val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
-                putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
-            }
-            discoverableLauncher.launch(intent)
-        } else {
-            Toast.makeText(context, "请先开启手机蓝牙", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        if (results.values.all { it }) {
-            requestDiscoverableAndStart()
-        } else {
-            Toast.makeText(context, "需要蓝牙权限才能模拟手柄", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun startWithPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.BLUETOOTH_CONNECT,
-                    Manifest.permission.BLUETOOTH_SCAN
-                )
-            )
-        } else {
-            requestDiscoverableAndStart()
-        }
-    }
 
     val connected = hidStatus is HidStatus.Connected
     val statusText = when (hidStatus) {
@@ -214,7 +157,7 @@ fun GamepadScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         HapticToggle(enabled = haptic.enabled, onToggle = { haptic.toggle() })
                         Spacer(modifier = Modifier.width(8.dp))
-                        ModeButton(label = "触控板", onClick = onOpenTouchpad)
+                        ModeButton(label = "主页", onClick = onBackToHome)
                         Spacer(modifier = Modifier.width(8.dp))
                         ModeButton(label = "全屏", onClick = { toggleFullscreen() })
                     }
@@ -223,15 +166,14 @@ fun GamepadScreen(
                 if (!connected) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Button(
-                        onClick = { startWithPermission() },
+                        onClick = { startHid() },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = XboxGreen,
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(24.dp)
                     ) {
-                        Text("启动手柄 / 授权蓝牙")
-                    }
+                        Text("启动手柄 / 授权蓝牙")                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -453,6 +395,7 @@ private fun FaceButton(
                         haptic?.keyPress()
                         onDown(true)
                         tryAwaitRelease()
+                        haptic?.keyRelease()
                         onDown(false)
                     }
                 )
@@ -555,6 +498,7 @@ private fun DpadArrow(
                         haptic?.keyPress()
                         onDown(true)
                         tryAwaitRelease()
+                        haptic?.keyRelease()
                         onDown(false)
                     }
                 )
@@ -595,6 +539,7 @@ private fun ShoulderButton(
                         haptic?.keyPress()
                         onDown(true)
                         tryAwaitRelease()
+                        haptic?.keyRelease()
                         onDown(false)
                     }
                 )
@@ -632,6 +577,7 @@ private fun SmallSystemButton(
                             haptic?.keyPress()
                             onDown(true)
                             tryAwaitRelease()
+                            haptic?.keyRelease()
                             onDown(false)
                         }
                     )
@@ -663,6 +609,7 @@ private fun XboxButton(
                         haptic?.keyPress()
                         onDown(true)
                         tryAwaitRelease()
+                        haptic?.keyRelease()
                         onDown(false)
                     }
                 )
